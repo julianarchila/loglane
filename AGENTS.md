@@ -2,11 +2,11 @@
 
 This is a fork of [Loglane](https://github.com/coreplanelabs/loglane) that adds first-class support for [Alchemy](https://alchemy.run) and Effect, and makes its parts replaceable. The layout is Loglane's; [CONTRIBUTING.md](CONTRIBUTING.md) explains it, with the commands and conventions. What this fork adds:
 
-| Path               | What                                                                          |
-| ------------------ | ----------------------------------------------------------------------------- |
-| `packages/alchemy` | `@loglane/alchemy`: deploys Loglane as Alchemy resources, and the Effect layers |
-| `examples/demo`    | Two Workers with traffic, and the Loglane that observes them                  |
-| `apps/api/src/setup.ts` | Creates the workspace, its owner and its keys on a deploy made as code   |
+| Path                    | What                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `packages/alchemy`      | `@loglane/alchemy`: deploys Loglane as Alchemy resources, and the Effect layers |
+| `examples/demo`         | Two Workers with traffic, and the Loglane that observes them                    |
+| `apps/api/src/setup.ts` | Creates the workspace, its owner and its keys on a deploy made as code          |
 
 ## Keep updates from upstream easy
 
