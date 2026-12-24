@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "module": "preserve", "target": "esnext", "lib": ["esnext", "dom", "dom.iterable"], "types": ["node"], "allowImportingTsExtensions": true },
+  "compilerOptions": { "module": "preserve", "target": "esnext", "lib": ["esnext", "dom", "dom.iterable"], "types": ["node", "@types/bun"], "allowImportingTsExtensions": true },
   "include": ["src", "bench"]
 }

@@ -23,6 +23,8 @@ const compatibility = { date: "2026-11-01", flags: ["nodejs_compat"] };
 /** Queries always read `loglane.events` (packages/basin-sql), so each deployment has its own bucket. */
 const TABLE = { namespace: "loglane", name: "events" };
 
+const RETENTION_DAYS = 30;
+
 /**
  * Copies only the `.sql` files. Alchemy refuses the original directory: its `meta/` has the layout drizzle-kit used
  * before v1.
@@ -83,6 +85,10 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
   const lake = yield* Cloudflare.R2.Bucket("Lake", { forceDestroy: true });
   const snapshots = yield* Cloudflare.R2.Bucket("Snapshots", { forceDestroy: true });
   const sourceMaps = yield* Cloudflare.R2.Bucket("SourceMaps", { forceDestroy: true });
+  const aiContent = yield* Cloudflare.R2.Bucket("AiContent", {
+    forceDestroy: true,
+    lifecycleRules: [{ id: "retention", deleteObjectsTransition: { condition: { type: "Age", maxAge: RETENTION_DAYS * 24 * 60 * 60 } } }],
+  });
   // Analytics Engine creates these on the first write and cannot delete them: the name keeps stages apart.
   const events = yield* Cloudflare.AnalyticsEngine.Dataset("Events", {
     dataset: `loglane_events_${suffix}`,
@@ -90,6 +96,8 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
   const metrics = yield* Cloudflare.AnalyticsEngine.Dataset("Metrics", {
     dataset: `loglane_metrics_${suffix}`,
   });
+
+  const aiSpans = yield* Cloudflare.AnalyticsEngine.Dataset("AiSpans", { dataset: `loglane_ai_spans_${suffix}` });
 
   const token = options.token ?? (yield* runtimeToken(accountId));
   const { text: session } = yield* Alchemy.Random("Session");
@@ -172,8 +180,10 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
       DO_INDEX: index,
       KV: kv,
       SOURCE_MAPS: sourceMaps,
+      AI_CONTENT: aiContent,
       TELEMETRY_PIPELINE: stream,
       TELEMETRY_EVENTS: events,
+      AI_SPANS: aiSpans,
       RECEPTOR_METRICS: metrics,
       INTERNAL_EVENTS: eventsQueue,
       TOKEN_RATE_LIMITER: Cloudflare.RateLimit("TOKEN_RATE_LIMITER", {
@@ -206,6 +216,7 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
       KV: kv,
       SNAPSHOTS: snapshots,
       SOURCE_MAPS: sourceMaps,
+      AI_CONTENT: aiContent,
       INTERNAL_EVENTS: eventsQueue,
       LOADER: Cloudflare.WorkerLoader("LOADER"),
       CF_VERSION_METADATA: Cloudflare.VersionMetadata(),
@@ -226,8 +237,9 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
       CLOUDFLARE_ACCOUNT_ID: accountId,
       LAKE_BUCKET: lake.bucketName,
       TELEMETRY_EVENTS_DATASET: events.dataset,
+      AI_SPANS_DATASET: aiSpans.dataset,
       RECEPTOR_METRICS_DATASET: metrics.dataset,
-      RETENTION_DAYS: "30",
+      RETENTION_DAYS: String(RETENTION_DAYS),
       BASIN_SQL_TOKEN: token,
       ANALYTICS_ENGINE_API_TOKEN: token,
       LAKE_CATALOG_TOKEN: token,

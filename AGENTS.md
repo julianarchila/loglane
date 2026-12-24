@@ -22,7 +22,7 @@ git fetch upstream main && git merge upstream/main
 bun install && bun run typecheck && bun run test
 ```
 
-When upstream changes `packages/cli/src/config.ts` or `packages/cli/schemas/telemetry.json`, a resource or binding may have changed: bring it to `packages/alchemy/src/Loglane.ts`.
+When upstream adds a binding, a test in `packages/alchemy` fails until `src/Loglane.ts` has it.
 
 ## Before building something
 
