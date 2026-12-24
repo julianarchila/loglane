@@ -28,6 +28,7 @@ import { runPatternTokens } from "./engine/pattern-tokens";
 import { runQuery } from "./engine/run-query";
 import { MAX_TIMEFRAME_DAYS } from "./engine/validate";
 import { INGESTION_STATS_WINDOWS, type IngestionStatsRange, type IngestionStatsWindow, ingestionStats, MAX_CUSTOM_RANGE_MS } from "./ingestion-stats";
+import { registerSetupRoute } from "./setup";
 import { registerLibraryRoutes } from "./library-routes";
 import { registerAlertsRoutes } from "./routes/alerts";
 import { authProviders, registerAuthRoutes } from "./routes/auth";
@@ -96,6 +97,7 @@ app.use("/mcp", rateLimit, authenticate, tagRoute);
 
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 
+registerSetupRoute(app);
 registerAuthRoutes(app);
 
 const auth: RouteAuth = { authorize, sessionOnly };

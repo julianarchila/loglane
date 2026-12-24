@@ -26,3 +26,6 @@ packages/cli/LICENSE
 
 # Failing examples saved by property tests
 .hegel
+
+# Alchemy's state holds the secrets of what it deployed
+.alchemy

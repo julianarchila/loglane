@@ -15,6 +15,7 @@
     "./invites": "./operations/invites.ts",
     "./api-keys": "./operations/api-keys.ts",
     "./telemetry-tokens": "./operations/telemetry-tokens.ts",
+    "./setup": "./operations/setup.ts",
     "./public-links": "./operations/public-links.ts",
     "./permissions": "./schemas/permissions.ts",
     "./index-schemas": "./index-schemas/index.ts"

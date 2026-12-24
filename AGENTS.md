@@ -1,0 +1,48 @@
+# Working on this fork
+
+This is a fork of [Loglane](https://github.com/coreplanelabs/loglane) that adds first-class support for [Alchemy](https://alchemy.run) and Effect, and makes its parts replaceable. The layout is Loglane's; [CONTRIBUTING.md](CONTRIBUTING.md) explains it, with the commands and conventions. What this fork adds:
+
+| Path               | What                                                                          |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `packages/alchemy` | `@loglane/alchemy`: deploys Loglane as Alchemy resources, and the Effect layers |
+| `examples/demo`    | Two Workers with traffic, and the Loglane that observes them                  |
+| `apps/api/src/setup.ts` | Creates the workspace, its owner and its keys on a deploy made as code   |
+
+## Keep updates from upstream easy
+
+- Put new code in new files, and touch Loglane's own with as few lines as possible.
+- Do not move, rename or reformat its files. Its packages stay `@loglane/*`.
+- The CLI and its installer keep working: Alchemy is one more way to deploy.
+- Code, comments and commit titles are in English, in Loglane's style (`bun run lint`, conventional commits).
+
+Bring in upstream with a merge. On a conflict in `bun.lock`, take theirs and run `bun install`:
+
+```sh
+git fetch upstream main && git merge upstream/main
+bun install && bun run typecheck && bun run test
+```
+
+When upstream changes `packages/cli/src/config.ts` or `packages/cli/schemas/telemetry.json`, a resource or binding may have changed: bring it to `packages/alchemy/src/Loglane.ts`.
+
+## Before building something
+
+Check that Effect does not have it already (`node_modules/effect/ai-docs` and `src`, in the installed version), then Alchemy. Only then add a dependency or your own code, and write down why.
+
+## Deploy
+
+```sh
+cd examples/demo && bunx alchemy deploy --profile default --stage <stage> --yes
+```
+
+- Cloudflare: only the `default` profile of Alchemy and `personal` of `cf`.
+- Use a stage of your own and destroy it when you finish. Do not touch one you did not create.
+- `.alchemy/` holds the state, with secrets in the clear. Never commit it or print a token.
+- The profile needs the OAuth scopes `account_api_tokens:create` and `r2-catalog.write`.
+
+## Learned the hard way
+
+- Cloudflare does not connect a new sink to a Basin table that already exists, so a sink's options and the stream's schema cannot change in place.
+- Destroying a stage soon after it took data can leave its lake bucket behind: the sink's unfinished multipart uploads hold it, and an OAuth login cannot abort them.
+- A Worker cannot call another one of the account through `workers.dev` (error 1042). Use a service binding.
+- Right after a deploy the previous version of a Worker can still answer.
+- A resource declared with the same id inside and outside a namespace is two resources.

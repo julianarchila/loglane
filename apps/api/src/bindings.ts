@@ -31,6 +31,12 @@ export type Bindings = {
   /** Dynamic Workers for the MCP server's code mode (search, execute, runCode). Optional: without it those tools say so. */
   LOADER?: WorkerLoader;
 
+  /** What POST /api/setup stores, set by a deployment made as code. With them, only people invited can sign up. */
+  SETUP_INGEST_TOKEN?: string;
+  SETUP_API_KEY?: string;
+  SETUP_OWNER_EMAIL?: string;
+  SETUP_OWNER_PASSWORD?: string;
+
   /** The domain loglane is deployed on; ingest lives on events., otel. and otel-grpc. of it. */
   LOGLANE_DOMAIN: string;
   /** Overrides the ingest base URL shown in the UI, for local development. */

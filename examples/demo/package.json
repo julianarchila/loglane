@@ -1,0 +1,17 @@
+{
+  "name": "@loglane/example-demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:demo": "alchemy deploy",
+    "destroy:demo": "alchemy destroy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@loglane/alchemy": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.2"
+  }
+}

@@ -33,7 +33,8 @@
   "workspaces": [
     "apps/*",
     "apps/durable-object-proxies/*",
-    "packages/*"
+    "packages/*",
+    "examples/*"
   ],
   "scripts": {
     "dev": "turbo run dev",
