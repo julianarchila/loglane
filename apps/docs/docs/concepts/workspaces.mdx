@@ -18,7 +18,7 @@ Make more workspaces from the workspace menu, or at `/new`. Each one is separate
 
 ## Slugs
 
-Every workspace has a **slug**, the short name in its URLs: `https://logs.example.com/acme/explore`. A slug is 3 to 64 lowercase letters, digits, `-` and `_`, and can't be a word the app uses, such as `settings` or `login`. It's made from the name and you can change it in **Settings → General**; old links then stop working.
+Every workspace has a **slug**, the short name in its URLs: `https://console.loglane.dev/acme/explore`. A slug is 3 to 64 lowercase letters, digits, `-` and `_`, and can't be a word the app uses, such as `settings` or `login`. It's made from the name and you can change it in **Settings → General**; old links then stop working.
 
 The API names a workspace by its id (`ws_…`), right after the resource: `GET /api/v1/dashboards/{workspaceId}`. `GET /api/v1/workspaces/by-slug/{slug}` finds the id for a slug.
 

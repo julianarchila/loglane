@@ -41,7 +41,7 @@ export async function auditEvents(env: IngestBindings, workspaceId: string, even
   if (err) throw new Error(`The audit dataset refused the events: ${err.message}`);
   // A dataset someone turned off takes nothing, the audit trail included.
   if (dataset.settings?.enabled === false) return;
-  const fastPath = new TelemetryFastPath(env.TELEMETRY_EVENTS);
+  const fastPath = TelemetryFastPath.of(env);
   const { failedEvents } = await ingestBatches(events.map(auditRecord), async (batch) => {
     await ingestHttp(env, metrics, fastPath, { dataset, workspaceId, tokenId: AUDIT_TOKEN_ID, service: AUDIT_SERVICE, events: batch, source: "http", headers: null });
   });

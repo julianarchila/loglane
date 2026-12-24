@@ -4,6 +4,7 @@ import type { TableColumn, TableRow } from "@nuxt/ui";
 import { Button } from "~/components/ui/button";
 import { Icon } from "~/components/ui/icon";
 import { ChevronDownIcon, ChevronRightIcon, TextAlignLeftIcon } from "~/utils/icons";
+import OpenConversation from "~/components/ai/OpenConversation.vue";
 import EventSummary from "./EventSummary.vue";
 import JsonObject from "~/components/JsonObject.vue";
 import StackedBar from "~/components/charts/StackedBar.vue";
@@ -115,6 +116,7 @@ function toggle(_event: Event, row: TableRow<TelemetryEvent>) {
             <JsonObject :data="eventDocument(row.original)">
               <!-- An event in a trace opens it in the app's trace panel, on the event's span (cmd or ctrl click: its page in a new tab). -->
               <template v-if="!readOnly && eventTraceRef(row.original)" #actions>
+                <OpenConversation :events="[row.original]" />
                 <Button variant="ghost" size="sm" class="text-(--ui-text-muted) hover:text-(--ui-text)" as-child>
                   <a :href="wp(traceRefPath(eventTraceRef(row.original)!))" @click="onTraceLinkClick($event, eventTraceRef(row.original)!)"><Icon :icon="TextAlignLeftIcon" />View trace</a>
                 </Button>

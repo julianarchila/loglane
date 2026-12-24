@@ -7,7 +7,7 @@ sidebar:
 
 This page takes one running example from the first event to a query, an alert and a dashboard. Each part builds on the one before and takes a couple of minutes.
 
-You need a deployed Loglane. If you don't have one yet, [deploy it](/get-started/deploy) first: one command, about five minutes. The examples use `logs.example.com`; use your own domain.
+You need a workspace on [console.loglane.dev](https://console.loglane.dev), or [your own deployment](/get-started/deploy): one command, about five minutes. The examples use loglane.dev. On your own deployment, use your domain's [endpoints](/send-data#endpoints).
 
 ## 1. Send your first events
 
@@ -19,7 +19,7 @@ You need a deployed Loglane. If you don't have one yet, [deploy it](/get-started
     Send three events from the `checkout` service to the `prod` dataset:
 
     ```bash
-    curl https://events.logs.example.com/v1/prod/checkout \
+    curl https://events.loglane.dev/v1/prod/checkout \
       -H "x-loglane-token: $LOGLANE_TOKEN" \
       -d '[
         {"level":"info","message":"order placed","order.id":"o_1042","duration":84},
@@ -30,7 +30,7 @@ You need a deployed Loglane. If you don't have one yet, [deploy it](/get-started
 
     | Part | What it is |
     | --- | --- |
-    | `events.logs.example.com` | The JSON events endpoint, on the `events.` subdomain of your domain |
+    | `events.loglane.dev` | The JSON events endpoint. On your own deployment, `events.` and your domain |
     | `/v1/prod/checkout` | `/v1/<dataset>/<service>`. A dataset is created the first time an event names it |
     | `x-loglane-token` | Your ingest token. `Authorization: Bearer lli_…` works too |
 

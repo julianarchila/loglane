@@ -1,3 +1,4 @@
+import { frameworkLogo, instrumentationLogo, modelLogo, toolLogo } from "../ai-logos";
 import type { LogoName } from "@loglane/logos/names";
 import { DatabaseZapIcon, GaugeIcon, MailIcon, MonitorIcon } from "~/utils/icons";
 import type { TelemetryEvent } from "./results";
@@ -406,6 +407,13 @@ function splitMethod(name: string): { prefix: string; name: string } {
   return match ? { prefix: match[1] ?? "", name: match[2] ?? name } : { prefix: "", name };
 }
 
+// The start of what a tool was given, without the JSON's punctuation.
+const argumentsLine = (source: TelemetryEvent["source"]) =>
+  text(source, "gen_ai.tool.call.arguments", "ai.toolCall.args", "input.value")
+    .replace(/[{}"]/g, "")
+    .replace(/([,:])(?=\S)/g, "$1 ")
+    .slice(0, 200);
+
 // Read from the OpenTelemetry semantic conventions first and the instrumentation scope second,
 // so a span from any SDK gets the logo of what it called.
 export function spanIdentity(event: TelemetryEvent): SpanIdentity {
@@ -441,7 +449,32 @@ export function spanIdentity(event: TelemetryEvent): SpanIdentity {
     };
   }
 
-  const genAi = genAiLogo(text(source, "gen_ai.provider.name", "gen_ai.system").toLowerCase());
+  // Ingest marked it: a model call, an agent or a tool, whatever its SDK calls it.
+  const aiKind = text(source, "$ai.kind");
+  if (aiKind === "model")
+    return {
+      logo: modelLogo(text(source, "$ai.model"), text(source, "$ai.provider")) ?? frameworkLogo(source, spanName) ?? "i-lucide-cpu",
+      prefix: "",
+      name: text(source, "$ai.model") || spanName,
+      detail: "",
+    };
+  if (aiKind === "tool") {
+    const tool = text(source, "$ai.tool");
+    return {
+      logo: toolLogo(tool) ?? (text(source, "mcp.method.name") || tool.startsWith("mcp__") ? "Mcp" : "i-lucide-wrench"),
+      prefix: "",
+      name: tool || spanName,
+      detail: argumentsLine(source),
+    };
+  }
+  if (aiKind === "agent") return { logo: frameworkLogo(source, spanName) ?? "i-lucide-bot", prefix: "", name: text(source, "$ai.agent") || spanName, detail: "" };
+
+  // A step of a framework that is none of these: its hooks, its waiting, the provider's own request.
+  const instrumentation = instrumentationLogo(source, spanName);
+  if (instrumentation && !method) return { logo: instrumentation, prefix: "", name: spanName, detail: "" };
+
+  const provider = text(source, "gen_ai.provider.name", "gen_ai.system").toLowerCase();
+  const genAi = genAiLogo(provider) ?? modelLogo(null, provider);
   if (genAi)
     return {
       logo: genAi,

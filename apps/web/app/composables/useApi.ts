@@ -13,6 +13,7 @@ import type {
 import type { Dashboard, IngestionRange, IngestionStats, LoglaneSettings, McpClient, SavedQuery, Session, WidgetDraft } from "~/utils/api-types";
 import type { ApiKey, Invite, InvitePreview, Landing, Member, Membership, TelemetryToken } from "~/utils/workspaces";
 import type { ExplorerQuery, TimeRange } from "~/utils/telemetry/query";
+import type { SqlResult } from "~/utils/telemetry/sql";
 import { version as APP_VERSION } from "../../package.json";
 
 type FetchOptions = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; query?: Record<string, string>; headers?: Record<string, string> };
@@ -68,6 +69,7 @@ export function useApi() {
   return {
     telemetry: {
       query: (body: QueryRequest) => apiFetch<QueryResult>(ws("telemetry", "/query"), { method: "POST", body }),
+      sql: (body: { query: string; timeframe: { from: number; to: number } }) => apiFetch<SqlResult>(ws("telemetry", "/sql"), { method: "POST", body }),
       keys: (body: KeysRequest) => apiFetch<KeyItem[]>(ws("telemetry", "/keys"), { method: "POST", body }),
       values: (body: ValuesRequest) => apiFetch<ValueItem[]>(ws("telemetry", "/values"), { method: "POST", body }),
       outliers: (body: OutliersRequest) => apiFetch<OutliersResult>(ws("telemetry", "/outliers"), { method: "POST", body }),

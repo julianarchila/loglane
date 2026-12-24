@@ -1,7 +1,7 @@
 import type { DatasetSettings } from "@loglane/telemetry/datasets";
 import { entryToLakeRow } from "./lake";
 import { processHttpEvents } from "./processors/http";
-import { applyDatasetRules } from "./rules";
+import { applyDatasetRules, keepsAiContent, removeAiContent } from "./rules";
 
 export interface RulesPreview {
   kept: boolean;
@@ -27,6 +27,7 @@ export async function previewDatasetRules(slug: string, settings: DatasetSetting
   const { kept } = applyDatasetRules(settings, entries);
   const entry = kept[0];
   if (!entry) return { kept: false, stored: null };
+  if (!keepsAiContent(settings)) removeAiContent(entry);
   entry._customerSampleInterval = entry._customerSampleInterval || 1;
   // The preview stores nothing, so the row needs no workspace.
   const row = entryToLakeRow({ entry, workspaceId: "", dataset: slug, scrub: settings.scrub });

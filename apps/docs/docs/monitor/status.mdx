@@ -5,25 +5,105 @@ sidebar:
   icon: radar
 ---
 
-Status calls your endpoints on a schedule and shows how they answered: healthy or not, uptime over 24 hours, 7 and 30 days, response times, and why each failed check failed.
+**Status** calls your endpoints on a schedule and shows how they answered: healthy or not, uptime over 24 hours, 7 and 30 days, response times, and why each failed check failed.
 
-Add one in **Settings → Status** with a URL, an interval of at least 30 seconds and the conditions a good answer meets. **Test** calls it once before you save.
+Checks run from Cloudflare's network, so an endpoint has to be reachable from the internet.
+
+## Add an endpoint
+
+Open **Status** and select **New endpoint**. It has four steps:
+
+<Steps>
+  <Step title="Request">
+    What to call: the method, the URL and how long to wait for an answer (10 seconds by default, 30 at most).
+  </Step>
+  <Step title="Conditions">
+    What a good answer is. See [Conditions](#conditions).
+  </Step>
+  <Step title="Details">
+    Its name and group, how often it's checked (every 60 seconds by default, 30 at least), when an incident opens and resolves, and the [destinations](/monitor/destinations) that are notified.
+  </Step>
+  <Step title="Preview">
+    Calls the endpoint once and shows how each condition went, before you save.
+  </Step>
+</Steps>
+
+To change one, open it and choose **Edit…** from its menu. Every step is one click away, and **Save** works from any of them.
 
 ## Conditions
 
-An endpoint is healthy when every condition holds. They use [Gatus](https://github.com/TwiN/gatus)'s syntax, one per line:
+Conditions decide whether an answer is healthy. A new endpoint starts with one: the status code equals 200.
+
+Select **Add condition**, pick what to look at, pick a comparison, and enter a value:
+
+| Look at | What it is | Example |
+| --- | --- | --- |
+| **Status code** | The HTTP status | Status code *is one of* `200, 204` |
+| **Response time (ms)** | How long the answer took | Response time *is below* `500` |
+| **Body** | The whole body, as text | Body *contains* `Welcome` |
+| **JSON field** | One value inside a JSON body | `status` *equals* `ok` |
+| **JSON field length** | How many items a list has, or characters a text has | `items` *is above* `0` |
+| **Answered** | Any answer at all, whatever its status | |
+
+An endpoint that doesn't answer in time, or whose body is over 256 KB, is always unhealthy, so you don't need a condition for that.
+
+### And, or
+
+With two or more conditions, choose how they add up:
+
+- **and**: every condition must hold. This is the default.
+- **or**: one is enough.
+
+The choice applies to all of an endpoint's conditions, so you can't mix the two. To accept several values of the same thing, use *is one of*, which works alongside **and**: status code *is one of* `200, 204` **and** response time *is below* `500`.
+
+### JSON fields
+
+Write the path to the value with dots, and list positions in brackets. For this body:
+
+```json
+{ "status": "ok", "data": { "items": [{ "id": 7 }] }, "build.id": "a1b2" }
+```
+
+| Path | Value |
+| --- | --- |
+| `status` | `ok` |
+| `data.items[0].id` | `7` |
+| `["build.id"]` | `a1b2` |
+
+Use *exists* and *does not exist* to check only whether a field is there, such as `error` *does not exist*. Upper and lower case matter in names and values.
+
+### Patterns
+
+*matches pattern* compares the whole value with a pattern in which `*` stands for any text: `v1.*` matches `v1.4.2`.
+
+### Examples
+
+| To check that | Conditions |
+| --- | --- |
+| A health endpoint reports it's fine | Status code *equals* `200` **and** JSON field `status` *equals* `ok` |
+| A page loads, and quickly | Status code *equals* `200` **and** Response time *is below* `1000` |
+| A page isn't showing an error | Status code *is below* `400` **and** Body *does not contain* `Something went wrong` |
+| A list isn't empty | JSON field length `items` *is above* `0` |
+| A private API is up, though it refuses you | Status code *is one of* `200, 401` |
+
+## Conditions in the API
+
+The [API](/api) and the [MCP server](/agents/mcp) take conditions as text, in the syntax of [Gatus](https://github.com/TwiN/gatus), with spaces around the operator. They open in the builder like any other.
 
 | Condition | Holds when |
 | --- | --- |
-| `[STATUS] == 200` | The response status is 200 |
+| `[STATUS] == 200` | The status code is 200 |
+| `[STATUS] == any(200, 204)` | It's one of these |
 | `[RESPONSE_TIME] < 500` | It answered in under 500 ms |
 | `[CONNECTED] == true` | It answered at all |
-| `[BODY].status == UP` | The JSON body's `status` is `UP` |
-| `len([BODY].items) > 0` | `items` is not empty |
-| `has([BODY].error) == false` | The body has no `error` |
+| `[BODY].status == ok` | The JSON field `status` is `ok` |
+| `len([BODY].items) > 0` | `items` isn't empty |
+| `has([BODY].error) == false` | There's no `error` field |
 | `[BODY] == pat(*Welcome*)` | The body contains `Welcome` |
 
-Checks run from Cloudflare's network, so the endpoint has to be reachable from the internet. Certificate and domain expiry, DNS and ping checks aren't supported.
+The operators are `==`, `!=`, `<`, `<=`, `>` and `>=`. Set `conditionCombination` to `or` when one condition is enough; without it, every condition must hold. An endpoint has at most 20 conditions of up to 300 characters each.
+
+Checks of certificate and domain expiry, DNS and ping aren't supported, and saving a condition on them is refused.
 
 ## Incidents
 

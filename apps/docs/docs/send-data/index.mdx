@@ -11,13 +11,16 @@ Loglane takes OpenTelemetry, plain JSON and what the Sentry SDKs send. Every req
   <Card title="OpenTelemetry" href="/send-data/opentelemetry" icon="radio">
     Traces, logs and metrics from any OpenTelemetry SDK or the Collector, over HTTP or gRPC. The best choice for a service you own.
   </Card>
+  <Card title="AI integrations" href="/send-data/ai" icon="bot">
+    Model calls, agents and tools, from the SDKs, frameworks and coding agents you use.
+  </Card>
   <Card title="JSON events" href="/send-data/json-events" icon="braces">
     One `POST` from anything: a script, a worker, Vector, Fluent Bit or syslog.
   </Card>
   <Card title="Sentry SDKs" href="/send-data/sentry" icon="bug">
     Already using a Sentry SDK? Change its DSN, and its errors, logs and traces come to Loglane.
   </Card>
-  <Card title="A coding agent" href="/get-started/agents" icon="bot">
+  <Card title="A coding agent" href="/get-started/agents" icon="terminal">
     One prompt, and the agent adds OpenTelemetry to your project and checks the events arrive.
   </Card>
   <Card title="Heartbeats" href="/monitor/heartbeats" icon="heart-pulse">
@@ -26,6 +29,8 @@ Loglane takes OpenTelemetry, plain JSON and what the Sentry SDKs send. Every req
 </CardGroup>
 
 ## Endpoints
+
+The examples in these docs use loglane.dev: `<domain>` is `loglane.dev` for sending data, and the app, API and MCP server are on `console.loglane.dev`. On your own deployment, use your domain for all of them.
 
 | Endpoint | Protocol |
 | --- | --- |

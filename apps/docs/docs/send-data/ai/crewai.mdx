@@ -1,0 +1,27 @@
+---
+title: "CrewAI"
+description: "Send your crews, agents, model calls and tools to Loglane."
+---
+
+[OpenLIT](https://github.com/openlit/openlit) traces CrewAI with two lines:
+
+```bash
+pip install openlit
+```
+
+```python
+import openlit
+
+openlit.init()
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="research-crew"
+```
+
+Each `kickoff` is one trace, and an agent's `role` is its name in Loglane.
+
+To leave prompts and replies out, call `openlit.init(capture_message_content=False)`.

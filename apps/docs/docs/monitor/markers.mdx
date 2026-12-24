@@ -12,14 +12,14 @@ A marker records something that happened: a deploy, a release, an incident, a co
 Send one after each deploy. With the [CLI](/agents/cli), in GitHub Actions, GitLab CI, CircleCI, Buildkite and Vercel the marker picks up the run's link, commit, ref, repository and actor:
 
 ```bash
-LOGLANE_URL=https://logs.example.com LOGLANE_API_KEY=llk_... \
+LOGLANE_URL=https://console.loglane.dev LOGLANE_API_KEY=llk_... \
   loglane markers create --name "Deploy api $GITHUB_SHA" --type deployment --service api
 ```
 
 Or with the API:
 
 ```bash
-curl -X POST https://logs.example.com/api/v1/markers/ws_... \
+curl -X POST https://console.loglane.dev/api/v1/markers/ws_... \
   -H "Authorization: Bearer llk_..." -H "content-type: application/json" \
   -d '{"name":"Deploy api v42","type":"deployment","service":"api","environment":"production",
        "release":"v42","repository":"acme/api","commit":"'"$GITHUB_SHA"'","status":"succeeded"}'

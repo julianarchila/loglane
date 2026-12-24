@@ -59,8 +59,8 @@ export async function loadIngestDataset(
         },
       };
     }
-    const { enabled, scrub, scrubDetectors, scrubKeys, rules } = lookup.config;
-    return { dataset: { slug: dataset.slug, settings: { enabled, scrub, scrubDetectors, scrubKeys, rules } }, err: null };
+    const { enabled, scrub, scrubDetectors, scrubKeys, aiContent, rules } = lookup.config;
+    return { dataset: { slug: dataset.slug, settings: { enabled, scrub, scrubDetectors, scrubKeys, aiContent, rules } }, err: null };
   } catch (error) {
     logger.error("Could not load the dataset's ingest rules; using the defaults", { workspaceId, dataset: dataset.slug }, error);
     return { dataset, err: null };

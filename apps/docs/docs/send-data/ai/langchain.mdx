@@ -1,0 +1,33 @@
+---
+title: "LangChain and LangGraph"
+description: "Send your chains, graphs, model calls and tools to Loglane."
+---
+
+[OpenInference](https://github.com/Arize-ai/openinference) traces both, with no code changes.
+
+```bash
+pip install opentelemetry-distro opentelemetry-exporter-otlp openinference-instrumentation-langchain
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="support-agent"
+```
+
+```bash
+opentelemetry-instrument python app.py
+```
+
+Each run is one trace: the graph, its nodes, and the model calls and tools inside them. The name you give `create_agent` is the agent's name in Loglane.
+
+## Group a conversation
+
+Pass a `thread_id`, as you do for a checkpointer:
+
+```python
+agent.invoke({"messages": messages}, {"configurable": {"thread_id": "conv_123"}})
+```
+
+To leave prompts and replies out, set `OPENINFERENCE_HIDE_INPUTS=true` and `OPENINFERENCE_HIDE_OUTPUTS=true`.

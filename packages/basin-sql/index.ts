@@ -34,6 +34,8 @@ export interface BasinSqlQueryResult {
   rows: Array<Record<string, unknown>>;
   rowCount: number;
   executionTimeMs: number;
+  /** What the query read from R2, which is what Basin SQL bills. */
+  bytesScanned?: number;
 }
 
 // Every non-ok response carries a `kind`. `engine_shed` is the message-less
@@ -86,6 +88,7 @@ interface BasinSqlResponseBody {
       descriptor: { type: { name: string } };
     }>;
     rows?: Array<Record<string, unknown>>;
+    metrics?: { bytes_scanned?: number };
   };
   errors?: Array<{ message: string }>;
 }
@@ -198,6 +201,7 @@ export class BasinSqlClient {
         rows,
         rowCount: rows.length,
         executionTimeMs,
+        bytesScanned: responseData.result?.metrics?.bytes_scanned,
       },
     };
   }

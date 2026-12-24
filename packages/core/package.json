@@ -10,6 +10,7 @@
     "./bucketing": "./src/bucketing.ts",
     "./alert-schedule": "./src/alert-schedule.ts",
     "./endpoint-conditions": "./src/endpoint-conditions.ts",
+    "./endpoint-condition-builder": "./src/endpoint-condition-builder.ts",
     "./bounded-body": "./src/bounded-body.ts",
     "./container-host": "./src/container-host.ts",
     "./source-maps": "./src/source-maps.ts"

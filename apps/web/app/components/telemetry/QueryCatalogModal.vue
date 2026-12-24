@@ -5,12 +5,14 @@ import { Icon } from "~/components/ui/icon";
 import { Input } from "~/components/ui/input";
 import { SearchIcon } from "~/utils/icons";
 import type { ExplorerQuery, TimeRange } from "~/utils/telemetry/query";
-import { CATALOG_GROUPS, QUERY_CATALOG, searchCatalog } from "~/utils/telemetry/query-catalog";
+import { CATALOG_GROUPS, QUERY_CATALOG, searchCatalog, SQL_CATALOG, type SqlCatalogService } from "~/utils/telemetry/query-catalog";
+import { suggestionSql } from "~/utils/telemetry/suggestion-sql";
 
 // Every suggested query, by what it looks at: the services on the left (Redis, DynamoDB, Cloudflare Workers…),
 // the selected one's queries on the right. Picking one runs it over the page's range and closes the modal.
-const props = defineProps<{ range: TimeRange }>();
-const emit = defineEmits<{ run: [query: ExplorerQuery] }>();
+// With `sql` it runs as SQL, for the Explorer's SQL mode.
+const props = defineProps<{ range: TimeRange; sql?: boolean }>();
+const emit = defineEmits<{ run: [query: ExplorerQuery]; runSql: [sql: string] }>();
 const open = defineModel<boolean>("open", { default: false });
 
 const search = ref("");
@@ -21,7 +23,7 @@ const focusSearch = (event: Event) => {
   searchBox.value?.querySelector("input")?.focus();
 };
 const selectedId = ref(QUERY_CATALOG[0]?.id ?? "");
-const services = computed(() => searchCatalog(search.value));
+const services = computed(() => searchCatalog(search.value, props.sql ? SQL_CATALOG : QUERY_CATALOG));
 // The list under its headings: databases, queues, AI… The overview, first, needs none.
 const sections = computed(() =>
   CATALOG_GROUPS.map((group) => ({ group, services: services.value.filter((service) => service.group === group) })).filter((section) => section.services.length),
@@ -35,8 +37,9 @@ watch(open, (isOpen) => {
   selectedId.value = QUERY_CATALOG[0]?.id ?? "";
 });
 
-function run(query: (range: TimeRange) => ExplorerQuery) {
-  emit("run", query(props.range));
+function run(suggestion: SqlCatalogService["queries"][number]) {
+  if (props.sql) emit("runSql", suggestionSql(suggestion, props.range));
+  else if ("query" in suggestion) emit("run", suggestion.query(props.range));
   open.value = false;
 }
 </script>
@@ -89,7 +92,7 @@ function run(query: (range: TimeRange) => ExplorerQuery) {
         </h3>
         <ul class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <li v-for="suggestion in selected.queries" :key="suggestion.id">
-            <SuggestedQueryCard :suggestion="suggestion" @select="run(suggestion.query)" />
+            <SuggestedQueryCard :suggestion="suggestion" @select="run(suggestion)" />
           </li>
         </ul>
       </section>

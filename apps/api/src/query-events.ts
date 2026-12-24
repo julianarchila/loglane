@@ -1,9 +1,16 @@
 import type { Context } from "hono";
 import type { TelemetryQueryKind } from "@loglane/internal-events";
+import { Exception } from "@loglane/core";
 import { emitEvent } from "./events";
 import type { RouteEnv } from "./routes/types";
 
 type QueryShape = { datasets?: string[] | null; view?: string | null; timeframe?: { from: number; to: number } | null };
+
+// A message about someone's SQL can quote the SQL, or the events it read. The event gets a code instead.
+function sqlErrorCode(error: unknown): string {
+  if (!(error instanceof Exception)) return "internal_error";
+  return typeof error.metadata?.code === "string" ? error.metadata.code : `http_${error.statusCode}`;
+}
 
 // Runs one read of the workspace's telemetry and emits telemetry.query_executed for it, failed or not: which
 // kind of read, over which datasets and how long a window, and how long it took. Never the filters or values.
@@ -28,7 +35,7 @@ export async function trackQuery<T>(c: Context<RouteEnv>, kind: TelemetryQueryKi
     emitFor(true, null);
     return result;
   } catch (error) {
-    emitFor(false, String((error as Error)?.message ?? error).slice(0, 500));
+    emitFor(false, kind === "sql" ? sqlErrorCode(error) : String((error as Error)?.message ?? error).slice(0, 500));
     throw error;
   }
 }

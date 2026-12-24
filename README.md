@@ -10,7 +10,7 @@
 <h3 align="center">Open-source, OpenTelemetry-native observability, built for agents</h3>
 
 <p align="center">
-  Logs, traces and metrics that you and your coding agent can query, on your own Cloudflare account.
+  Logs, traces and metrics for your services and your AI agents, on your own Cloudflare account.
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/coreplanelabs/loglane"><img src="https://api.scorecard.dev/projects/github.com/coreplanelabs/loglane/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
-Loglane is a self-hosted observability platform that runs on Cloudflare Workers. Send it OpenTelemetry or plain JSON, then search logs, follow traces, chart metrics, track errors and set alerts. Events are stored as Apache Iceberg tables in your own R2 bucket.
+Loglane is a self-hosted observability platform that runs on Cloudflare Workers. Send it OpenTelemetry or plain JSON, then search logs, follow traces, chart metrics, track errors, see what your AI agents do and cost, and set alerts. Events are stored as Apache Iceberg tables in your own R2 bucket.
 
 Coding agents such as Claude Code, Cursor and Codex get the same access through an MCP server, so they can find what broke in production and check that a fix worked.
 
@@ -45,9 +45,11 @@ Coding agents such as Claude Code, Cursor and Codex get the same access through 
 
 - **[Logs, traces and metrics](https://loglane.dev/docs/send-data)** over OTLP/HTTP, OTLP/gRPC or JSON, from any OpenTelemetry SDK, the Collector, Vector, Fluent Bit or `curl`. Already on a [Sentry SDK](https://loglane.dev/docs/send-data/sentry)? Change its DSN.
 - **[Explorer](https://loglane.dev/docs/explore/explorer)**: filter, group and calculate over any field, with full-text search and [log patterns](https://loglane.dev/docs/explore/patterns).
+- **[SQL](https://loglane.dev/docs/query/sql)** over your events, with joins, CTEs and window functions, from the Explorer, the API, the CLI or your agent.
 - **[Heatmaps and outliers](https://loglane.dev/docs/explore/outliers)**: draw a box over the slow requests and see what they have in common.
 - **[Distributed tracing](https://loglane.dev/docs/explore/traces)**: a waterfall and a diagram of every service, database and API a request touched.
 - **[Services and service map](https://loglane.dev/docs/monitor/services)**: latency, error rate and throughput per service, endpoint and dependency.
+- **[Agents observability](https://loglane.dev/docs/monitor/agents)**: read every conversation your agents have, with its cost, tool calls, failures and scores.
 - **[Error tracking](https://loglane.dev/docs/monitor/issues)**: errors grouped into issues as they arrive, reopened when they come back.
 - **[Alerts](https://loglane.dev/docs/monitor/alerts) and [cron monitoring](https://loglane.dev/docs/monitor/heartbeats)**, sent to Slack, Discord, email or a webhook.
 - **[Dashboards](https://loglane.dev/docs/monitor/dashboards), [deploy markers](https://loglane.dev/docs/monitor/markers) and [snapshots](https://loglane.dev/docs/monitor/snapshots)**, shared with a link or embedded in another page.
@@ -59,6 +61,10 @@ Coding agents such as Claude Code, Cursor and Codex get the same access through 
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screens/dark/map.webp"><img src="apps/site/public/screens/light/map.webp" alt="Loglane's service map, with payments and its calls to api.stripe.com marked as degraded"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screens/dark/trace.webp"><img src="apps/site/public/screens/light/trace.webp" alt="A checkout trace across five services in Loglane, with the call to Stripe taking most of the request"></picture> |
 
+| Agent trace                                                                                                                                                                                                                                                                                                  | Cost by model                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screens/dark/agent.webp"><img src="apps/site/public/screens/light/agent.webp" alt="A support agent's trace in Loglane: its model calls, the tools it ran, and the Qdrant, PostgreSQL and Stripe calls behind them"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/agent-models-dark.webp"><img src=".github/readme/agent-models-light.webp" alt="Cost per model over a day in Loglane, with a deploy marked where the cost goes up"></picture> |
+
 ## Deploy
 
 You need a Cloudflare account on the **Workers Paid** plan ($5 a month) with **R2 enabled**, a domain on that account, [bun](https://bun.sh), and Docker running with [buildx](https://docs.docker.com/build/install-buildx/).
@@ -69,18 +75,18 @@ bunx loglane install
 
 The installer downloads Loglane into `./loglane`, signs in to Cloudflare, asks for your domain, creates the storage and deploys the workers. To update later, run `git pull && bun install && bun run loglane deploy` in that folder. The [deploy guide](https://loglane.dev/docs/get-started/deploy) covers each step, and [configuration](https://loglane.dev/docs/self-host/configuration) lists every setting and limit.
 
-The installer sends an [anonymous install count](https://loglane.dev/docs/self-host/configuration#install-count): a random id, the command, whether it finished and the version. Set `LOGLANE_TELEMETRY=0` to turn it off.
+The installer sends an [anonymous install count](https://loglane.dev/docs/self-host/configuration#install-count): a random id, the command, whether it started, finished or stopped (and at which step), and the version. Set `LOGLANE_TELEMETRY=0` to turn it off.
 
 If you'd rather not run it yourself, [Loglane Cloud](https://console.loglane.dev) is the same app, hosted.
 
 ## Send data
 
-Create an ingest token in **Settings → Tokens**. In these examples, Loglane is deployed on `logs.example.com`.
+Create an ingest token in **Settings → Tokens**. These examples send to Loglane Cloud. On your own deployment, use your domain in place of `loglane.dev`, and in place of `console.loglane.dev` for the MCP server.
 
 **OpenTelemetry**, from any SDK or the Collector:
 
 ```sh
-OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.logs.example.com
+OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.loglane.dev
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_HEADERS=x-loglane-token=lli_...,x-loglane-dataset=prod
 OTEL_SERVICE_NAME=checkout
@@ -89,7 +95,7 @@ OTEL_SERVICE_NAME=checkout
 **JSON events**, sent to `/v1/<dataset>/<service>`:
 
 ```sh
-curl https://events.logs.example.com/v1/prod/checkout \
+curl https://events.loglane.dev/v1/prod/checkout \
   -H "x-loglane-token: lli_..." \
   -d '[{"level":"error","message":"payment declined","user.id":42,"duration":120}]'
 ```
@@ -103,7 +109,7 @@ Create an API key in **Settings → API keys**. In Claude Code, add the skills a
 ```sh
 claude plugin marketplace add coreplanelabs/loglane
 claude plugin install loglane@loglane
-claude mcp add --scope user --transport http loglane https://logs.example.com/mcp \
+claude mcp add --scope user --transport http loglane https://console.loglane.dev/mcp \
   --header "Authorization: Bearer llk_..."
 ```
 

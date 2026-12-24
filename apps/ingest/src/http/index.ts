@@ -50,7 +50,7 @@ export async function handleHttp(request: Request, env: IngestBindings, ctx: Exe
     const source = getDataSource(request);
     const headers = getHeaders(request);
 
-    const fastPath = new TelemetryFastPath(env.TELEMETRY_EVENTS);
+    const fastPath = TelemetryFastPath.of(env);
     let rejected = 0;
     const { failedEvents } = await ingestBatches(events, async (batch) => {
       const refused = await ingestHttp(env, metrics, fastPath, { dataset, workspaceId: token.workspaceId, tokenId: token.id, service, events: batch, source, headers });

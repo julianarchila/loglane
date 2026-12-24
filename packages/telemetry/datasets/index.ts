@@ -89,6 +89,8 @@ export interface DatasetSettings {
   scrubDetectors: ScrubDetector[];
   /** More attribute names to mask while scrubbing is on (`*` matches any run of characters); see scrubKeyMatcher. */
   scrubKeys: string[];
+  /** Keep the prompts and replies of AI spans. Off, they are removed from the event too; tokens and cost stay. */
+  aiContent: boolean;
   rules: DatasetRule[];
 }
 
@@ -98,7 +100,7 @@ export interface DatasetConfig extends DatasetSettings {
   version: number;
 }
 
-export const DEFAULT_DATASET_SETTINGS: DatasetSettings = { enabled: true, scrub: true, scrubDetectors: DEFAULT_SCRUB_DETECTORS, scrubKeys: [], rules: [] };
+export const DEFAULT_DATASET_SETTINGS: DatasetSettings = { enabled: true, scrub: true, scrubDetectors: DEFAULT_SCRUB_DETECTORS, scrubKeys: [], aiContent: true, rules: [] };
 
 export const MAX_RULES = 50;
 export const MAX_CONDITIONS = 10;

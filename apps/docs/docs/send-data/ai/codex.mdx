@@ -1,0 +1,17 @@
+---
+title: "Codex"
+description: "Send Codex's prompts, requests and tool calls to Loglane as logs."
+---
+
+Codex sends logs. Add this to `~/.codex/config.toml`:
+
+```toml
+[otel]
+environment = "prod"
+log_user_prompt = true
+exporter = { otlp-http = { endpoint = "https://otel.loglane.dev/v1/logs", protocol = "binary", headers = { "x-loglane-token" = "lli_...", "x-loglane-dataset" = "codex" } } }
+```
+
+`log_user_prompt` sends what you asked. Leave it out to send only its length.
+
+These are logs and not traces, so they show in the [Explorer](/explore/explorer) and not in **Agents**.

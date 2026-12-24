@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { DEFAULT_SQL_LIMIT, MAX_SQL_CHARS, MAX_SQL_LIMIT } from "./engine/user-sql";
 import { CALCULATION_OPERATORS, COMPARISON_OPERATIONS, FILTER_OPERATIONS, VALUE_TYPES, VIEWS } from "@loglane/telemetry/query";
 
 const zValueType = z.enum(VALUE_TYPES);
@@ -297,3 +298,24 @@ export const QueryResultSchema = z.object({
 
 export const KeyItemSchema = z.object({ key: z.string(), type: zValueType, lastSeenAt: z.number() });
 export const ValueItemSchema = z.object({ key: z.string(), type: zValueType, value: zScalar, dataset: z.string(), count: z.number() });
+
+export const SqlBodySchema = z.object({
+  query: z
+    .string()
+    .min(1)
+    .max(MAX_SQL_CHARS)
+    .openapi({
+      description: `One SELECT over \`events\`. Without a LIMIT it returns ${DEFAULT_SQL_LIMIT} rows; the most is ${MAX_SQL_LIMIT}`,
+      example: "SELECT service, COUNT(*) AS n FROM events WHERE level = 'error' GROUP BY service ORDER BY n DESC",
+    }),
+  timeframe: zTimeframe,
+  datasets: zDatasets.optional(),
+});
+export const SqlResultSchema = z.object({
+  columns: z.array(z.object({ name: z.string(), type: z.string() })),
+  rows: z.array(z.record(z.string(), z.unknown())).openapi({ description: "One object per row, by column name. Give two columns of the same name an alias each" }),
+  rowCount: z.number(),
+  limit: z.number().openapi({ description: "The LIMIT that applied" }),
+  limitReached: z.boolean().openapi({ description: "The result has as many rows as the limit, so there may be more" }),
+  statistics: z.object({ elapsed: z.number().openapi({ description: "Milliseconds" }) }),
+});

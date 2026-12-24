@@ -1,0 +1,42 @@
+---
+title: "Vercel AI SDK"
+description: "Send the AI SDK's model calls, steps and tools to Loglane."
+---
+
+```bash
+npm install @ai-sdk/otel @opentelemetry/api @opentelemetry/sdk-node
+```
+
+```javascript instrumentation.mjs
+import { OpenTelemetry } from "@ai-sdk/otel";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+import { registerTelemetry } from "ai";
+
+const sdk = new NodeSDK();
+sdk.start();
+registerTelemetry(new OpenTelemetry());
+process.on("beforeExit", () => sdk.shutdown());
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="support-agent"
+```
+
+```bash
+node --import ./instrumentation.mjs app.mjs
+```
+
+In Next.js, call `registerOTel` from `@vercel/otel` in `instrumentation.ts` instead of starting `NodeSDK`.
+
+## Name your agents
+
+```javascript
+await generateText({ model, prompt, telemetry: { functionId: "support-agent" } });
+```
+
+Prompts and replies are sent by default. Set `recordInputs` and `recordOutputs` to `false` in `telemetry` to leave them out.
+
+On AI SDK 6 and earlier, set `experimental_telemetry: { isEnabled: true }` on each call instead of registering `OpenTelemetry`.

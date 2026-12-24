@@ -1,5 +1,6 @@
-import { LayersIcon } from "~/utils/icons";
-import { SUGGESTED_QUERIES } from "~/utils/telemetry/suggested-queries";
+import { DatabaseIcon, LayersIcon } from "~/utils/icons";
+import { SQL_SUGGESTIONS, type SqlSuggestion } from "~/utils/telemetry/sql";
+import { SUGGESTED_QUERIES, type SuggestedQuery } from "~/utils/telemetry/suggested-queries";
 import { AI_SERVICES } from "./catalog/ai";
 import { API_SERVICES } from "./catalog/apis";
 import { MORE_AWS_SERVICES } from "./catalog/aws";
@@ -40,15 +41,24 @@ const ALL: CatalogService[] = [
 
 export const QUERY_CATALOG: CatalogService[] = [GENERAL, ...CATALOG_GROUPS.flatMap((group) => ALL.filter((entry) => entry.group === group))];
 
+// The catalog in the Explorer's SQL mode, where each query opens as SQL (suggestion-sql.ts): the same, and what only SQL can ask.
+export type SqlCatalogService = Omit<CatalogService, "queries"> & { queries: Array<SuggestedQuery | SqlSuggestion> };
+const ONLY_SQL: SqlCatalogService = { id: "sql", name: "Joins and windows", group: "Overview", icon: DatabaseIcon, keywords: ["sql"], queries: SQL_SUGGESTIONS };
+// Its results are a table, so a description leaves out what one does on the builder's charts and lists.
+const forTable = (query: SuggestedQuery): SuggestedQuery => ({ ...query, description: query.description.replace(/ (?:Drag|Open one)\b[^.]*\./, "") });
+const [general, ...services] = QUERY_CATALOG.map((service) => ({ ...service, queries: service.queries.map(forTable) }));
+export const SQL_CATALOG: SqlCatalogService[] = [...(general ? [general] : []), ONLY_SQL, ...services];
+export const FEATURED_SQL_QUERIES = SUGGESTED_QUERIES.slice(0, 6).map(forTable);
+
 export const FEATURED_QUERIES = SUGGESTED_QUERIES.slice(0, 6);
 export const CATALOG_QUERY_COUNT = QUERY_CATALOG.reduce((total, entry) => total + entry.queries.length, 0);
 
 // The services the search names: by their name, a keyword ("aws" finds DynamoDB and SQS, "queue" Kafka), or the
 // heading they sit under ("frameworks").
-export function searchCatalog(search: string): CatalogService[] {
+export function searchCatalog(search: string, catalog: SqlCatalogService[] = QUERY_CATALOG): SqlCatalogService[] {
   const needle = search.trim().toLowerCase();
-  if (!needle) return QUERY_CATALOG;
-  return QUERY_CATALOG.filter(
+  if (!needle) return catalog;
+  return catalog.filter(
     (entry) => entry.name.toLowerCase().includes(needle) || entry.group.toLowerCase().includes(needle) || entry.keywords?.some((keyword) => keyword.startsWith(needle)),
   );
 }

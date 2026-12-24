@@ -33,6 +33,7 @@ const nav = [
   { key: "product", label: "Product", href: "/#product" },
   { key: "pricing", label: "Pricing", href: "/#pricing" },
   { key: "security", label: "Security", href: "/security/" },
+  { key: "changelog", label: "Changelog", href: "/changelog/" },
   { key: "docs", label: "Docs", href: DOCS_URL },
 ];
 
@@ -46,6 +47,7 @@ const columns: { title: string; links: FooterLink[] }[] = [
       { label: "For agents", href: "/#agents" },
       { label: "Pricing", href: "/#pricing" },
       { label: "Security", href: "/security/" },
+      { label: "Changelog", href: "/changelog/" },
     ],
   },
   {
@@ -118,20 +120,18 @@ const columns: { title: string; links: FooterLink[] }[] = [
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <link rel="alternate" type="application/rss+xml" title="Loglane changelog" href="/changelog/rss.xml" />
+    <slot name="head" />
     {Astro.url.pathname === "/" && <script is:inline type="application/ld+json" set:html={JSON.stringify(organization)} />}
     <link rel="preload" href="/fonts/instrument-sans-latin-variable.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class="flex min-h-dvh flex-col bg-canvas">
     <header class="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-xl">
       <div class="sheet tick-b flex h-14 items-center gap-4 px-4 sm:px-8">
-        <div class="flex min-w-0 items-center gap-3">
-          <a href="/" aria-label="Loglane home"><Wordmark /></a>
-          <span class="hidden h-5 w-px bg-line-strong sm:block md:max-[55rem]:hidden"></span>
-          <a href={POLYLANE_URL} target="_blank" rel="noopener" class="hidden items-center gap-1.5 text-xs text-dimmed transition-colors hover:text-highlighted sm:inline-flex md:max-[55rem]:hidden">by <PolylaneLogo class="h-3.5 w-auto text-highlighted" /></a>
-        </div>
+        <a href="/" aria-label="Loglane home"><Wordmark /></a>
         <div class="ml-auto flex items-center gap-2">
           {nav.map((item) => (
-            <a href={item.href} class:list={["hidden px-2 text-sm transition-colors hover:text-highlighted md:block", active === item.key ? "text-highlighted" : "text-muted"]} aria-current={active === item.key ? "page" : undefined}>{item.label}</a>
+            <a href={item.href} class:list={["hidden px-2 text-sm transition-colors hover:text-highlighted", item.key === "changelog" ? "lg:block" : "md:block", active === item.key ? "text-highlighted" : "text-muted"]} aria-current={active === item.key ? "page" : undefined}>{item.label}</a>
           ))}
           <a href={DISCORD_URL} target="_blank" rel="noopener" aria-label="Join us on Discord" title="Discord" class="inline-flex size-8 shrink-0 items-center justify-center text-muted transition-colors hover:text-highlighted max-[22rem]:hidden">
             <Icon name="discord" class="size-4.5" />

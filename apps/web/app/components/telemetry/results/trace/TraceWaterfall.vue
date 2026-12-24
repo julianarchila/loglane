@@ -9,6 +9,7 @@ import TraceColumnPicker from "./TraceColumnPicker.vue";
 import { useLogoColors } from "~/composables/useLogoColors";
 import { useLinkedSpan } from "~/composables/telemetry/useLinkedSpan";
 import { siblingIds } from "~/utils/panel-links";
+import { formatTokens } from "~/utils/ai";
 import { formatDuration } from "~/utils/telemetry/results";
 import { columnLabel, isBuiltInColumn, spanAttributeKeys, spanColumnValue } from "~/utils/telemetry/trace-columns";
 import { axisTicks, selfTimes, type Waterfall, type WaterfallSpan, visibleSpans } from "~/utils/telemetry/trace-waterfall";
@@ -21,6 +22,7 @@ const gridStyle = computed(() => ({
   gridTemplateColumns: ["minmax(0,2fr)", ...shown.value.map((id) => (id === "duration" || id === "self" ? "76px" : "minmax(0,140px)")), "minmax(0,3fr)"].join(" "),
 }));
 
+const table = ref<HTMLElement | null>(null);
 const collapsed = ref(new Set<string>());
 const selectedId = ref<string | null>(null);
 const rows = computed(() => visibleSpans(props.waterfall.spans, collapsed.value));
@@ -36,6 +38,18 @@ function cell(span: WaterfallSpan, id: string): string {
   if (id === "self") return formatDuration(self.value.get(span.id)?.ms ?? span.durationMs);
   return spanColumnValue(span.event, id);
 }
+
+// A model call's bar also says how many tokens it used, and the slowest step of an agent's run is marked.
+const tokens = (span: WaterfallSpan): string => {
+  const count = Number(span.event.source["$ai.totalTokens"]);
+  return span.event.source["$ai.kind"] === "model" && count > 0 ? `${formatTokens(count)} tokens` : "";
+};
+const slowest = computed(() => {
+  const steps = props.waterfall.spans.filter((span) => ["model", "tool"].includes(String(span.event.source["$ai.kind"])));
+  const [first, second, third] = steps.sort((a, b) => b.durationMs - a.durationMs);
+  // Steps that took about as long have no slowest one.
+  return first && second && third && first.durationMs > second.durationMs * 1.2 ? first.id : null;
+});
 
 function toggleCollapse(id: string) {
   const next = new Set(collapsed.value);
@@ -53,16 +67,17 @@ const selectedSpan = computed(() => props.waterfall.spans.find((span) => span.id
 const neighbours = computed(() => siblingIds(rows.value, selectedId.value, (span) => span.id));
 const linkedSpan = useLinkedSpan();
 watch(
-  () => props.waterfall.spans.length,
-  () => {
-    const linked = linkedSpan.value;
-    if (linked && selectedId.value === null && props.waterfall.spans.some((span) => span.id === linked)) selectedId.value = linked;
+  [() => props.waterfall.spans.length, linkedSpan] as const,
+  async ([, linked], [, before] = [0, null]) => {
+    if (!linked || (selectedId.value !== null && linked === before) || !props.waterfall.spans.some((span) => span.id === linked)) return;
+    selectedId.value = linked;
+    await nextTick();
+    table.value?.querySelector(`[data-span="${CSS.escape(linked)}"]`)?.scrollIntoView({ block: "nearest" });
   },
   { immediate: true },
 );
 
 // The cursor line follows the pointer over the timeline column and reads the time under it.
-const table = ref<HTMLElement | null>(null);
 const axis = ref<HTMLElement | null>(null);
 const cursor = ref<{ x: number; ms: number } | null>(null);
 function trackCursor(event: MouseEvent) {
@@ -122,7 +137,7 @@ function labelPlacement(span: WaterfallSpan): { class: string; style: Record<str
         </div>
       </div>
       <ul>
-        <li v-for="span in rows" :key="span.id" class="border-b border-(--ui-border) last:border-b-0">
+        <li v-for="span in rows" :key="span.id" :data-span="span.id" class="border-b border-(--ui-border) last:border-b-0">
           <div
             role="button"
             tabindex="0"
@@ -181,7 +196,7 @@ function labelPlacement(span: WaterfallSpan): { class: string; style: Record<str
                 class="absolute top-1/2 -translate-y-1/2 whitespace-nowrap font-mono tabular-nums"
                 :class="[labelPlacement(span).class, span.error ? 'text-(--ui-error)' : 'text-(--ui-text-muted)']"
                 :style="labelPlacement(span).style"
-              ><Quantity :text="formatDuration(span.durationMs)" /></span>
+              ><Quantity :text="formatDuration(span.durationMs)" /><template v-if="tokens(span)">{{ ` · ${tokens(span)}` }}</template><span v-if="slowest === span.id" class="ml-1.5 rounded border border-(--ui-border-accented) px-1 font-sans text-[11px] text-(--ui-text)">Slowest</span></span>
             </div>
           </div>
         </li>

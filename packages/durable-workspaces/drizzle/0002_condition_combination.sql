@@ -1,0 +1,1 @@
+ALTER TABLE `endpoint_monitors` ADD `condition_combination` text DEFAULT 'and' NOT NULL;

@@ -23,10 +23,13 @@ export const NAMES = {
   // Shared query results. Apart from the telemetry bucket, so retention never touches them.
   snapshotsBucket: `${PREFIX}-snapshots`,
   sourceMapsBucket: `${PREFIX}-source-maps`,
+  // The whole prompts and replies of AI spans, which the lake would cut. Objects expire with the retention period.
+  aiContentBucket: `${PREFIX}-ai-content`,
   stream: `${PREFIX}_telemetry_stream`,
   sink: `${PREFIX}_telemetry_sink`,
   pipeline: `${PREFIX}_telemetry`,
   telemetryDataset: `${PREFIX}_telemetry_events`,
+  aiSpansDataset: `${PREFIX}_ai_spans`,
   metricsDataset: `${PREFIX}_receptor_metrics`,
   namespace: "loglane",
   table: "events",
@@ -94,6 +97,9 @@ const alertObjectsBinding = { name: "DurableAlert", class_name: "DurableAlert", 
 // The api stores source maps and ingest reads them.
 const sourceMapsBinding = { binding: "SOURCE_MAPS", bucket_name: NAMES.sourceMapsBucket };
 
+// Ingest stores AI prompts and replies and the api reads them.
+const aiContentBinding = { binding: "AI_CONTENT", bucket_name: NAMES.aiContentBucket };
+
 function doIndexBinding(config: LoglaneConfig, migrationsDir = INDEX_MIGRATIONS_DIR) {
   return { binding: "DO_INDEX", database_name: NAMES.doIndex, database_id: config.doIndexId, migrations_dir: migrationsDir };
 }
@@ -122,6 +128,7 @@ export function apiWranglerConfig(config: LoglaneConfig) {
     CLOUDFLARE_ACCOUNT_ID: config.accountId,
     LAKE_BUCKET: NAMES.bucket,
     TELEMETRY_EVENTS_DATASET: NAMES.telemetryDataset,
+    AI_SPANS_DATASET: NAMES.aiSpansDataset,
     RECEPTOR_METRICS_DATASET: NAMES.metricsDataset,
     RETENTION_DAYS: String(config.retentionDays),
     // OAuth callbacks and links in alert notifications point at the UI.
@@ -146,7 +153,7 @@ export function apiWranglerConfig(config: LoglaneConfig) {
     observability: exportedObservability(config),
     d1_databases: [{ binding: "DB", database_name: NAMES.d1, database_id: config.d1Id, migrations_dir: MIGRATIONS_DIR }, doIndexBinding(config)],
     kv_namespaces: [{ binding: "KV", id: config.kvId }],
-    r2_buckets: [{ binding: "SNAPSHOTS", bucket_name: NAMES.snapshotsBucket }, sourceMapsBinding],
+    r2_buckets: [{ binding: "SNAPSHOTS", bucket_name: NAMES.snapshotsBucket }, sourceMapsBinding, aiContentBinding],
     version_metadata: { binding: "CF_VERSION_METADATA" },
     // Each workspace's alarm enqueues its alert tick; the api runs it. Every action is an internal event.
     queues: {
@@ -196,7 +203,7 @@ export function ingestWranglerConfig(config: LoglaneConfig) {
     // DO_INDEX: heartbeat pings find their workspace by token.
     d1_databases: [{ binding: "DB", database_name: NAMES.d1, database_id: config.d1Id, migrations_dir: MIGRATIONS_DIR }, doIndexBinding(config)],
     kv_namespaces: [{ binding: "KV", id: config.kvId }],
-    r2_buckets: [sourceMapsBinding],
+    r2_buckets: [sourceMapsBinding, aiContentBinding],
     // Heartbeat pings go to the heartbeat's own DurableAlert.
     durable_objects: { bindings: [workspaceObjectsBinding, alertObjectsBinding] },
     pipelines: [{ binding: "TELEMETRY_PIPELINE", stream: config.streamId }],
@@ -208,6 +215,7 @@ export function ingestWranglerConfig(config: LoglaneConfig) {
     },
     analytics_engine_datasets: [
       { binding: "TELEMETRY_EVENTS", dataset: NAMES.telemetryDataset },
+      { binding: "AI_SPANS", dataset: NAMES.aiSpansDataset },
       { binding: "RECEPTOR_METRICS", dataset: NAMES.metricsDataset },
     ],
     ratelimits: [{ name: "TOKEN_RATE_LIMITER", namespace_id: "1001", simple: { limit: config.tokenRateLimitPerMinute, period: 60 } }],

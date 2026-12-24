@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  excludeListFilterValue,
   filterOptionCounts,
   formatListFilter,
   hiddenRowCount,
@@ -136,4 +137,11 @@ describe("counts", () => {
     expect(hiddenRowCount(rows, matchesFilters, { view: "traces", creator: "ann" }, { view: "traces" })).toBe(1);
     expect(hiddenRowCount(rows, matchesFilters, { creator: "bob" }, {})).toBe(2);
   });
+});
+
+test("excluding a value adds to what is excluded already, and replaces a filter that is not an exclusion", () => {
+  expect(excludeListFilterValue(undefined, "a")).toBe("!a");
+  expect(excludeListFilterValue("!a", "b")).toBe("!a,b");
+  expect(excludeListFilterValue("!a", "a")).toBe("!a");
+  expect(excludeListFilterValue("a,b", "b")).toBe("!b");
 });

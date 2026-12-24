@@ -38,6 +38,7 @@ export function toDatasetConfig(dataset: Dataset): DatasetConfig {
     scrub: dataset.scrub,
     scrubDetectors: dataset.scrubDetectors,
     scrubKeys: dataset.scrubKeys,
+    aiContent: dataset.aiContent,
     rules: dataset.rules,
   };
 }
@@ -99,6 +100,7 @@ export interface DatasetInput {
   scrub?: boolean;
   scrubDetectors?: ScrubDetector[];
   scrubKeys?: string[];
+  aiContent?: boolean;
   rules?: DatasetRule[];
 }
 
@@ -118,6 +120,7 @@ export async function createDataset(env: StoreEnv, params: DatasetInput & { slug
         scrub: params.scrub ?? true,
         scrubDetectors: params.scrubDetectors ?? DEFAULT_SCRUB_DETECTORS,
         scrubKeys: sanitizeScrubKeys(params.scrubKeys),
+        aiContent: params.aiContent ?? true,
         rules: toStoredRules(rules, [], now),
         generated: false,
         createdBy: params.createdBy ?? null,
@@ -185,6 +188,7 @@ export async function updateDataset(env: StoreEnv, rawSlug: string, params: Data
   if (params.scrub !== undefined) set.scrub = params.scrub;
   if (params.scrubDetectors !== undefined) set.scrubDetectors = sanitizeDetectors(params.scrubDetectors);
   if (params.scrubKeys !== undefined) set.scrubKeys = sanitizeScrubKeys(params.scrubKeys);
+  if (params.aiContent !== undefined) set.aiContent = params.aiContent;
   if (params.editedBy !== undefined) set.lastEditedBy = params.editedBy;
   if (params.rules !== undefined) {
     const rules = withIds(params.rules);

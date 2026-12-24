@@ -1,0 +1,102 @@
+---
+title: "SQL"
+description: "Read your events with a read-only SQL query, for joins, funnels, retention and anything else the JSON query can't express."
+---
+
+`POST /api/v1/telemetry/{workspaceId}/sql` runs one `SELECT` over a table called `events`: your workspace's events in the time window you send. Use it for what the [JSON query](/query) can't express, such as joining events to each other. In the app, switch the [Explorer](/explore/explorer#write-sql) to **SQL**. For counts and percentiles over time, the JSON query is faster, because it reads the [fast path](/concepts/storage#the-fast-path).
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl https://console.loglane.dev/api/v1/telemetry/ws_.../sql \
+      -H "Authorization: Bearer llk_..." \
+      -H "content-type: application/json" \
+      -d '{"query":"SELECT service, COUNT(*) AS n FROM events GROUP BY service ORDER BY n DESC",
+           "timeframe":{"from":1764700000000,"to":1764703600000}}'
+    ```
+  </Tab>
+  <Tab title="CLI">
+    ```bash
+    loglane sql "SELECT service, COUNT(*) AS n FROM events GROUP BY service ORDER BY n DESC" --last 1h
+    ```
+  </Tab>
+  <Tab title="MCP">
+    ```ts
+    await tools.telemetrySql({
+      body: {
+        query: "SELECT service, COUNT(*) AS n FROM events GROUP BY service ORDER BY n DESC",
+        timeframe: { from: Date.now() - 3_600_000, to: Date.now() },
+      },
+    });
+    ```
+  </Tab>
+</Tabs>
+
+An API key needs the `telemetry:read` scope.
+
+| Field | What |
+| --- | --- |
+| `query` | One `SELECT`, up to 20,000 characters |
+| `timeframe` | `from` and `to`, in Unix milliseconds. At most 90 days |
+| `datasets` | The [datasets](/concepts/datasets) to read. All of them when absent, except the [audit trail](/concepts/audit-trail), which you name to read |
+
+The response has `columns` (each with a name and type), `rows` (an object per row), `rowCount`, the `limit` that applied, `limitReached` when there may be more rows, and `statistics` with the time taken.
+
+## The events table
+
+Names are case-sensitive.
+
+| Columns | Type |
+| --- | --- |
+| `timestamp`, `startTime`, `endTime` | Timestamp, in UTC |
+| `dataset`, `type`, `service`, `level`, `message`, `error`, `source`, `environment`, `version` | Text |
+| `traceId`, `spanId`, `parentSpanId`, `requestId`, `insertId`, `issueId`, `fingerprint` | Text |
+| `spanName`, `transactionName`, `messageTemplate`, `errorTemplate`, `metricName` | Text |
+| `url`, `path`, `method`, `kind`, `route`, `spanMethod`, `targetType`, `target`, `system` | Text |
+| `statusCode`, `durationMs`, `traceDurationMs` | Number |
+| `isError`, `truncated` | Boolean |
+| `sampleInterval` | How many events this one stands for |
+| `attrNames`, `attrValues`, `numAttrNames`, `numAttrValues` | Lists of the attributes' names and values |
+
+Read an attribute with `attr('user.id')`, or `attr_num('cart.total')` for one sent as a number. With an alias, write `e.attr('user.id')`. Both are `NULL` on an event without the attribute.
+
+When a [sampling rule](/send-data/ingest-rules) drops events, `COUNT(*)` counts the ones kept. `SUM(sampleInterval)` counts the ones they stand for too.
+
+## Examples
+
+A funnel: how many users who viewed the cart went on to pay.
+
+```sql
+WITH viewed AS (
+  SELECT attr('user.id') AS user_id, MIN(timestamp) AS at
+  FROM events WHERE route = '/cart' GROUP BY 1
+), paid AS (
+  SELECT attr('user.id') AS user_id, MAX(timestamp) AS at
+  FROM events WHERE route = '/pay' AND statusCode = 200 GROUP BY 1
+)
+SELECT COUNT(*) AS viewed, COUNT(p.user_id) AS paid
+FROM viewed v LEFT JOIN paid p ON p.user_id = v.user_id AND p.at > v.at
+```
+
+The slowest span of each service:
+
+```sql
+SELECT service, spanName, traceId, durationMs FROM events
+WHERE type = 'span'
+QUALIFY row_number() OVER (PARTITION BY service ORDER BY durationMs DESC) = 1
+```
+
+## What works
+
+Joins, subqueries, CTEs, `UNION`, `INTERSECT`, `EXCEPT`, window functions, `QUALIFY` and the [functions of Basin SQL](https://developers.cloudflare.com/basin-sql/sql-reference/). Some things don't:
+
+- Only `events`, your own CTEs and subqueries can be read. There is no other table, and no namespace.
+- Every `WITH` goes at the start of the query. A CTE can read the ones above it.
+- `EXTRACT(HOUR FROM timestamp)` is written `date_part('hour', timestamp)`, and `IS DISTINCT FROM` isn't supported.
+- A name that is also a SQL word needs double quotes: `AS "where"`.
+
+## Limits
+
+- Without a `LIMIT` you get 1,000 rows. The most is 10,000, and 8 MB.
+- A query has 30 seconds. Start with a short timeframe, and filter before you join.
+- It reads [the lake](/concepts/storage#the-lake), so events show up a few minutes after they are sent. On your own deployment, Cloudflare bills what a query reads.

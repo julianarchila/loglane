@@ -10,7 +10,7 @@ import type { StoreEnv, WorkspaceDB } from "./store";
 
 // One per workspace, named by the workspace id. It holds everything that belongs to the workspace alone:
 // saved queries, dashboards and their links, datasets, alert definitions and incidents, issues, snapshots,
-// markers and the MCP clients that connected. Identity and membership stay in D1. It has no schedule:
+// markers, scores of AI answers, model prices and the MCP clients that connected. Identity and membership stay in D1. It has no schedule:
 // each alert rule, heartbeat and endpoint has its own DurableAlert (packages/durable-alerts) that owns its timing.
 export class DurableWorkspace extends Neuron<DurableWorkspacesBindings> {
   private readonly db: WorkspaceDB;
@@ -96,6 +96,10 @@ export class DurableWorkspace extends Neuron<DurableWorkspacesBindings> {
 
   get markers() {
     return bindOperations("Markers", OPS.markers.module, OPS.markers.names, this.store());
+  }
+
+  get ai() {
+    return bindOperations("Ai", OPS.ai.module, OPS.ai.names, this.store());
   }
 
   get mcpClients() {

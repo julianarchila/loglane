@@ -1,4 +1,4 @@
-import { type Args, bool, num, positional, str } from "../args";
+import { type Args, bool, list, num, positional, str } from "../args";
 import type { Command } from "../command";
 import type { Context } from "../context";
 import { CLIError, ExitCode } from "../errors";
@@ -48,6 +48,38 @@ const query: Command = {
     "cat query.json | loglane query --file - --json",
   ],
   execute: (ctx, args) => runQuery(ctx, args),
+};
+
+type SqlResult = { columns: Array<{ name: string; type: string }>; rows: Array<Record<string, unknown>>; rowCount: number; limit: number; limitReached: boolean };
+
+const sql: Command = {
+  name: "sql",
+  auth: "api",
+  description: "Run a read-only SQL query over the events table",
+  positional: [{ name: "query", description: "One SELECT over events; - reads stdin" }],
+  options: [{ flag: "--dataset <slug>", description: "Dataset to read (repeatable; default all)", type: "array" }, ...TIME_OPTIONS],
+  examples: [
+    'loglane sql "SELECT service, COUNT(*) AS n FROM events GROUP BY service ORDER BY n DESC" --last 24h',
+    "loglane sql \"SELECT attr('user.id') AS user_id, MAX(durationMs) AS slowest FROM events GROUP BY 1 LIMIT 20\"",
+    "cat funnel.sql | loglane sql - --last 7d --json",
+  ],
+  async execute(ctx, args) {
+    const text = positional(args, 0, "query");
+    const body = {
+      query: text === "-" ? await ctx.deps.readStdin() : text,
+      timeframe: windowOf(rangeFromFlags(timeFlags(args), ctx.now()), ctx.now()),
+      ...(list(args, "dataset")?.length ? { datasets: list(args, "dataset") } : {}),
+    };
+    const result = await ctx.client().post<SqlResult>(await ctx.wsPath("telemetry", "sql"), body);
+    const cell = (value: unknown) => (value !== null && typeof value === "object" ? JSON.stringify(value) : value);
+    ctx.table(
+      result,
+      result.rows ?? [],
+      (result.columns ?? []).map(({ name }) => ({ header: name, value: (row: Record<string, unknown>) => cell(row[name]), max: 80 })),
+      "No rows.",
+    );
+    if (!ctx.json && result.limitReached) ctx.note(ctx.s.dim(`Stopped at ${result.limit} rows. Add a LIMIT, up to 10000, for more.`));
+  },
 };
 
 const events: Command = {
@@ -242,4 +274,4 @@ const values: Command = {
   },
 };
 
-export const telemetryCommands: Command[] = [query, events, search, tracesList, tracesGet, keys, values];
+export const telemetryCommands: Command[] = [query, sql, events, search, tracesList, tracesGet, keys, values];

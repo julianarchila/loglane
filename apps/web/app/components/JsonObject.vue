@@ -10,11 +10,16 @@ import { fieldRow } from "~/utils/telemetry/field-actions";
 
 interface Props {
   data: Record<string, any>;
+  /** Keys are shown as they are: a dot in one is part of its name, and values are not fields of an event to filter by. */
+  literal?: boolean;
 }
 
 const props = defineProps<Props>();
 // On the Explorer page each value gets a menu that filters, groups or charts by it.
-const fieldActions = useEventFieldActions();
+const eventActions = useEventFieldActions();
+const fieldActions = computed(() => (props.literal ? null : eventActions));
+// What joins the keys of a path while searching. Never part of a literal key.
+const delimiter = computed(() => (props.literal ? "\u0000" : "."));
 const source = ref("");
 const { copy } = useClipboard({ source });
 const toast = useToast();
@@ -24,7 +29,7 @@ const flattened = ref({} as Record<string, any> | string);
 const originalData = ref({} as Record<string, any>);
 
 function init() {
-  originalData.value = flat.unflatten<Props["data"], Record<string, unknown>>(props.data);
+  originalData.value = props.literal ? props.data : flat.unflatten<Props["data"], Record<string, unknown>>(props.data);
   flattened.value = originalData.value;
 }
 
@@ -34,11 +39,11 @@ const filteredData = computed(() => {
   }
 
   const query = searchQuery.value.toLowerCase();
-  const flatData = flat.flatten(originalData.value) as Record<string, any>;
+  const flatData = flat.flatten(originalData.value, { delimiter: delimiter.value }) as Record<string, any>;
   const filtered: Record<string, any> = {};
 
   for (const [key, value] of Object.entries(flatData)) {
-    const keyMatch = key.toLowerCase().includes(query);
+    const keyMatch = key.replaceAll("\u0000", ".").toLowerCase().includes(query);
     const valueMatch = String(value).toLowerCase().includes(query);
 
     if (keyMatch || valueMatch) {
@@ -46,7 +51,7 @@ const filteredData = computed(() => {
     }
   }
 
-  return flat.unflatten<Record<string, unknown>, Record<string, unknown>>(filtered);
+  return flat.unflatten<Record<string, unknown>, Record<string, unknown>>(filtered, { delimiter: delimiter.value });
 });
 
 watch(filteredData, (newData) => {

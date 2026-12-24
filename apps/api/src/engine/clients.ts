@@ -1,5 +1,5 @@
 import * as logger from "@loglane/core/logger";
-import type { BasinSqlError, BasinSqlQueryResult } from "@loglane/basin-sql";
+import type { BasinSqlError, BasinSqlMaxAttempts, BasinSqlQueryResult } from "@loglane/basin-sql";
 import { Exception } from "@loglane/core";
 
 type Row = Record<string, unknown>;
@@ -13,7 +13,7 @@ function storeFailure(message: string, status: 400 | 500 | 503, metadata: Record
 }
 
 export interface LakeExecutor {
-  execute(query: string): Promise<{ result?: BasinSqlQueryResult; error?: BasinSqlError }>;
+  execute(query: string, maxAttempts?: BasinSqlMaxAttempts): Promise<{ result?: BasinSqlQueryResult; error?: BasinSqlError }>;
 }
 
 export interface WaeExecutor {
@@ -47,7 +47,7 @@ export class QueryRunner {
   constructor(
     private readonly lake: LakeExecutor,
     private readonly wae: WaeExecutor,
-    private readonly dry: boolean,
+    readonly dry: boolean,
   ) {}
 
   async runLake(query: string): Promise<Row[]> {

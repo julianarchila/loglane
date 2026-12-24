@@ -1,0 +1,50 @@
+---
+title: "Agents"
+description: "See what your models, agents and tools do and cost, read conversations, and score the answers."
+sidebar:
+  icon: bot
+---
+
+**Agents** shows the conversations, cost and failures of your AI agents, from the OpenTelemetry traces you already send.
+
+## Send AI spans
+
+Pick your SDK, framework or coding agent in [AI integrations](/send-data/ai) and follow its setup. Any [OpenTelemetry](/send-data/opentelemetry) trace that uses the `gen_ai.*` conventions works too.
+
+Add these attributes to get more out of it:
+
+| Attribute | What it gives you |
+| --- | --- |
+| `gen_ai.conversation.id` | All the turns of a conversation in one thread |
+| `user.id` | Cost per user |
+| `gen_ai.agent.name` | Cost per agent |
+
+Prompts and replies show only if your SDK sends them. Many need a setting for it, such as `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true`.
+
+## Failed conversations
+
+A conversation is **failed** when a step failed and never worked on a later try, or when someone gave it a thumbs down. It is **stuck** when one run makes more than 50 model calls.
+
+## Cost
+
+Cost comes from each call's tokens and the model's public price. If your app sends `gen_ai.usage.cost`, that is used instead. For a private model or a negotiated rate, set the price in **Settings → Model prices**. It applies to new calls only.
+
+## Query and alert
+
+Every AI span gets `$ai.*` keys, such as `$ai.model`, `$ai.tool`, `$ai.user` and `$ai.cost`. Use them in the [Explorer](/explore/explorer), dashboards and [alerts](/monitor/alerts), or start from **Create alert** in **Agents**.
+
+## Scores
+
+Score a conversation from its page, or send your users' ratings with an [API key](/concepts/tokens-and-keys) that has `ai_scores:write`:
+
+```bash
+curl -X POST https://console.loglane.dev/api/v1/ai-scores/ws_... \
+  -H "Authorization: Bearer llk_..." -H "content-type: application/json" \
+  -d '{"name":"thumbs","value":1,"conversationId":"conv_123","user":"ada","comment":"Solved it"}'
+```
+
+For thumbs, send `1` or `0`. Any other name and number works too.
+
+## What is stored
+
+Whole prompts and replies are stored by default, with [secrets scrubbed](/send-data/ingest-rules), and deleted with your other telemetry. To store none, turn off **AI prompts and replies** in your dataset's settings. Cost, tokens and errors are still kept.

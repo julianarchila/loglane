@@ -1,5 +1,5 @@
 import { Exception, newId } from "@loglane/core";
-import { conditionProblem, MAX_CONDITIONS } from "@loglane/core/endpoint-conditions";
+import { type ConditionCombination, conditionProblem, MAX_CONDITIONS } from "@loglane/core/endpoint-conditions";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { EndpointDefinition, EndpointMonitorRow } from "../models/alerts";
 import { type EndpointMethod, endpointMonitors } from "../schemas/alerts";
@@ -21,6 +21,7 @@ export interface EndpointInput {
   url: string;
   method?: EndpointMethod;
   conditions?: string[];
+  conditionCombination?: ConditionCombination;
   intervalSeconds?: number;
   timeoutSeconds?: number;
   failureThreshold?: number;
@@ -101,6 +102,7 @@ export async function createEndpoint(env: StoreEnv, input: EndpointInput & { cre
       url,
       method: input.method ?? "GET",
       conditions,
+      conditionCombination: input.conditionCombination ?? "and",
       intervalSeconds: input.intervalSeconds ?? 60,
       timeoutSeconds: input.timeoutSeconds ?? 10,
       failureThreshold: input.failureThreshold ?? 3,

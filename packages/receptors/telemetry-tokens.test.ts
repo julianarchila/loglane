@@ -66,7 +66,10 @@ test("a dataset's rules load for ingest per workspace; a refused dataset is a 40
   const WS = "ws_00000000000000000000000000000001";
 
   const loaded = await loadIngestDataset(env, WS, { slug: "web" });
-  expect(loaded.dataset).toEqual({ slug: "web", settings: { enabled: true, scrub: true, scrubDetectors: ["jwt", "bearer", "api_key", "card"], scrubKeys: [], rules: [] } });
+  expect(loaded.dataset).toEqual({
+    slug: "web",
+    settings: { enabled: true, scrub: true, scrubDetectors: ["jwt", "bearer", "api_key", "card"], scrubKeys: [], aiContent: true, rules: [] },
+  });
 
   for (let i = 1; i < MAX_AUTO_DATASETS; i++) await getWorkspaceStub(env, WS).datasets.ensureDataset(`auto-${i}`);
   clearDatasetMemory();

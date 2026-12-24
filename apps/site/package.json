@@ -6,14 +6,17 @@
     "dev": "astro dev --port 4400",
     "build": "astro build",
     "preview": "astro preview --port 4400",
+    "test": "bun test",
     "typecheck": "astro check",
     "icons": "bun og/icons.ts"
   },
   "dependencies": {
+    "@astrojs/rss": "4.0.20",
     "@loglane/logos": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "astro": "7.4.14",
     "lucide-static": "1.89.0",
+    "marked": "18.4.1",
     "tailwindcss": "4.3.5"
   },
   "devDependencies": {

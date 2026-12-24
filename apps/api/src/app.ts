@@ -26,10 +26,13 @@ import { runKeys, runValues } from "./engine/run-keys";
 import { runOutliers } from "./engine/outliers";
 import { runPatternTokens } from "./engine/pattern-tokens";
 import { runQuery } from "./engine/run-query";
+import { runSql } from "./engine/run-sql";
+import { SQL_COLUMNS } from "./engine/user-sql";
 import { MAX_TIMEFRAME_DAYS } from "./engine/validate";
 import { INGESTION_STATS_WINDOWS, type IngestionStatsRange, type IngestionStatsWindow, ingestionStats, MAX_CUSTOM_RANGE_MS } from "./ingestion-stats";
 import { registerSetupRoute } from "./setup";
 import { registerLibraryRoutes } from "./library-routes";
+import { registerAiRoutes } from "./routes/ai";
 import { registerAlertsRoutes } from "./routes/alerts";
 import { authProviders, registerAuthRoutes } from "./routes/auth";
 import { CLI_OPEN_PATHS, registerCliSessionRoutes } from "./routes/cli-sessions";
@@ -55,6 +58,8 @@ import {
   PatternTokensResultSchema,
   QueryBodySchema,
   QueryResultSchema,
+  SqlBodySchema,
+  SqlResultSchema,
   ValueItemSchema,
   ValuesBodySchema,
 } from "./telemetry-schemas";
@@ -110,6 +115,11 @@ const errorResponses = {
   403: { description: "Forbidden" },
   500: { description: "Internal error" },
 } as const;
+const SQL_DESCRIPTION = `One SELECT over the \`events\` table, which holds the workspace's events in \`timeframe\`. Joins, subqueries, CTEs, set operators and window functions work, so it answers what telemetry.query cannot: funnels, retention, comparisons between events.
+
+Columns: ${SQL_COLUMNS.join(", ")}. Read an attribute with attr('user.id'), or attr_num('http.status_code') for a number; e.attr('user.id') with an alias. SUM("sampleInterval") is the true count when an ingest rule samples events. Example: SELECT service, COUNT(*) AS n FROM events WHERE level = 'error' GROUP BY service ORDER BY n DESC LIMIT 20.
+
+It reads the lake, so events show up a few minutes after they are sent, and a query has 30 seconds: start with a short timeframe.`;
 const telemetryRead = [authorize([PermissionScopes.TELEMETRY_READ])];
 
 app.openapi(
@@ -208,6 +218,29 @@ app.openapi(
   },
 );
 
+app.openapi(
+  createRoute({
+    operationId: "telemetry.sql",
+    method: "post",
+    path: "/api/v1/telemetry/{workspaceId}/sql",
+    middleware: telemetryRead,
+    tags: ["Telemetry"],
+    summary: "Run a read-only SQL query over the workspace's events",
+    description: SQL_DESCRIPTION,
+    security: [{ apiKey: [] }],
+    request: { params: workspaceParam, body: { content: { "application/json": { schema: SqlBodySchema } } } },
+    responses: {
+      200: { description: "Rows", content: { "application/json": { schema: SqlResultSchema } } },
+      ...errorResponses,
+      503: { description: "The query took too long, or the lake is busy or not set up" },
+    },
+  }),
+  async (c) => {
+    const body = c.req.valid("json");
+    return c.json(await trackQuery(c, "sql", body, () => runSql(engineDeps(c.env), { ...body, workspaceId: c.get("workspace").id })), 200);
+  },
+);
+
 app.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
   type: "http",
   scheme: "bearer",
@@ -258,6 +291,7 @@ for (const register of [
   registerAlertsRoutes,
   registerIssuesRoutes,
   registerServicesRoutes,
+  registerAiRoutes,
   registerSharesRoutes,
   registerSnapshotsRoutes,
   registerSourceMapsRoutes,

@@ -1,0 +1,19 @@
+---
+title: "Claude Platform"
+description: "Send Claude API requests and Managed Agents sessions to Loglane from the Claude Console."
+---
+
+Anthropic can send traces of your organization's API requests and Managed Agents sessions, with no code changes. You need the admin role.
+
+1. Open [OpenTelemetry settings](https://platform.claude.com/settings/opentelemetry) and click **Add destination**.
+2. Choose **Custom** as the provider.
+3. Set the **OTLP endpoint URL** to `https://otel.loglane.dev`.
+4. Add two **Request headers**: `x-loglane-token` with your ingest token, and `x-loglane-dataset` with `prod`.
+5. Choose **Full content** to send prompts and replies, or **Metadata only**.
+6. Click **Add destination**, then **Send test**.
+
+A session's turns show as one conversation.
+
+:::warning
+A request made inside your app's own trace is counted from your app's span, so nothing is counted twice. If your app traces HTTP requests but not its AI calls, add the [Anthropic SDK](/send-data/ai/anthropic)'s tracing too, or those requests have no cost.
+:::

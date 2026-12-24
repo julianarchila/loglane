@@ -49,6 +49,12 @@ export function toggleListFilterValue(raw: string | undefined, value: string): s
   return formatListFilter({ ...filter, values });
 }
 
+// Leaves a value out: added to a filter that already excludes some, in place of one that does not.
+export function excludeListFilterValue(raw: string | undefined, value: string): string {
+  const filter = parseListFilter(raw);
+  return formatListFilter({ values: [...new Set([...(filter?.negated ? filter.values : []), value])], negated: true });
+}
+
 export function negateListFilter(raw: string | undefined, negated: boolean): string {
   const filter = parseListFilter(raw);
   return filter ? formatListFilter({ ...filter, negated }) : "";

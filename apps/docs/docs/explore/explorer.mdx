@@ -1,6 +1,6 @@
 ---
 title: "The Explorer"
-description: "Build a query with filters, calculations, group-bys and search, and read it as charts, requests, traces, patterns or raw events."
+description: "Build a query with filters, calculations, group-bys and search, or write SQL, and read it as charts, requests, traces, patterns, raw events or rows."
 sidebar:
   icon: chart-line
 ---
@@ -26,9 +26,28 @@ Press **Run query** or <kbd>⌘</kbd> <kbd>Enter</kbd>. The eraser in the builde
 
 Keys complete as you type, from the keys seen in the time range, and so do their values. See [Events and fields](/concepts/events) for what's there, and the [query reference](/query) for every operator.
 
+## Write SQL
+
+Switch from **Builder** to **SQL** at the top of the page to write a `SELECT` over `events`, the table of your workspace's events in the time range. Use it for what the builder can't express, such as funnels, or joining a span to its parent:
+
+```sql
+SELECT parent.service AS caller, child.service AS callee, COUNT(*) AS calls
+FROM events child
+JOIN events parent ON child.traceId = parent.traceId AND child.parentSpanId = parent.spanId
+WHERE child.service <> parent.service
+GROUP BY parent.service, child.service
+ORDER BY calls DESC
+```
+
+Start from one of the **Suggested queries**, the same ones the builder has, or write your own, then press **Run query** or <kbd>⌘</kbd> <kbd>Enter</kbd>. The editor suggests columns, functions and your CTEs as you type, and inside `attr('…')` the attributes sent in the time range. <kbd>Tab</kbd> accepts a suggestion, and <kbd>⌘</kbd> <kbd>/</kbd> comments a line out.
+
+The results are a table of rows. **Download** saves all of them as CSV or JSON. In a CSV, text that a spreadsheet would run as a formula starts with an apostrophe; JSON has the exact values. The query and the time range are in the URL, and **Share** copies the link.
+
+SQL reads the lake, so new events take a few minutes to show up. SQL queries can't be saved, charted, added to a dashboard or frozen in a snapshot. See [SQL](/query/sql) for the columns, what works and the limits.
+
 ## Read the results
 
-The same query reads five ways. Switch with the tabs above the results:
+A query from the builder reads five ways. Switch with the tabs above the results:
 
 | Tab | Shows |
 | --- | --- |

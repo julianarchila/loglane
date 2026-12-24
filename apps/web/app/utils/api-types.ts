@@ -113,6 +113,8 @@ export interface ApiError {
   status?: number;
   // Tells two 409s apart: "version_conflict" (reload, then save again) or "name_taken" (choose another name).
   code?: string;
+  // What to do about it, when the API says.
+  guidance?: string;
 }
 
 // The message an API failure carries, or the fallback when it has none.
@@ -120,8 +122,8 @@ export function getApiError(fallback: string, error: unknown): ApiError {
   const data = (error as { data?: { message?: unknown } } | null)?.data;
   const status = (error as { statusCode?: number; response?: { status?: number } } | null)?.statusCode ?? (error as { response?: { status?: number } } | null)?.response?.status;
   const message = typeof data?.message === "string" && data.message ? data.message : fallback;
-  const code = (data as { data?: { code?: unknown } } | undefined)?.data?.code;
-  return { message, status, code: typeof code === "string" ? code : undefined };
+  const { code, guidance } = (data as { data?: { code?: unknown; guidance?: unknown } } | undefined)?.data ?? {};
+  return { message, status, code: typeof code === "string" ? code : undefined, guidance: typeof guidance === "string" ? guidance : undefined };
 }
 
 // ---------- saved queries and dashboards ----------

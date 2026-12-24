@@ -1,3 +1,4 @@
+import { CONDITION_COMBINATIONS } from "@loglane/core/endpoint-conditions";
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { lenientJson } from "./json";
@@ -116,6 +117,8 @@ export const endpointMonitors = sqliteTable("endpoint_monitors", {
   url: text("url").notNull(),
   method: text("method", { enum: ENDPOINT_METHODS }).notNull().default("GET"),
   conditions: lenientJson("conditions").notNull(),
+  // Whether every condition must hold or one is enough.
+  conditionCombination: text("condition_combination", { enum: CONDITION_COMBINATIONS }).notNull().default("and"),
   intervalSeconds: integer("interval_seconds").notNull().default(60),
   timeoutSeconds: integer("timeout_seconds").notNull().default(10),
   // Failed checks in a row that open an incident, and passed ones that resolve it.

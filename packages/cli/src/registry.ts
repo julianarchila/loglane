@@ -20,6 +20,7 @@ export const GROUPS: Record<string, Group> = {
   status: { section: "Account", description: "Check the deployment, the key and ingestion" },
   workspaces: { section: "Account", description: "The workspaces the key reaches" },
   query: { section: "Explore", description: "Run a telemetry query (JSON file or flags)" },
+  sql: { section: "Explore", description: "Run a read-only SQL query over events" },
   events: { section: "Explore", description: "List matching events, newest first" },
   search: { section: "Explore", description: "Full-text search over events" },
   traces: { section: "Explore", description: "List traces and show one as a span tree" },

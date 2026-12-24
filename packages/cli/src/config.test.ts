@@ -36,7 +36,15 @@ test("ingest serves the three ingest hostnames and writes to the stream", () => 
 test("the api stores source maps in the bucket that ingest reads", () => {
   const maps = { binding: "SOURCE_MAPS", bucket_name: "loglane-source-maps" as const };
   expect(apiWranglerConfig(config).r2_buckets).toContainEqual(maps);
-  expect(ingestWranglerConfig(config).r2_buckets).toEqual([maps]);
+  expect(ingestWranglerConfig(config).r2_buckets).toContainEqual(maps);
+});
+
+test("the api reads AI spans where ingest writes them", () => {
+  const content = { binding: "AI_CONTENT", bucket_name: "loglane-ai-content" as const };
+  expect(apiWranglerConfig(config).r2_buckets).toContainEqual(content);
+  expect(ingestWranglerConfig(config).r2_buckets).toContainEqual(content);
+  const points = ingestWranglerConfig(config).analytics_engine_datasets.find(({ binding }) => binding === "AI_SPANS");
+  expect(apiWranglerConfig(config).vars.AI_SPANS_DATASET).toBe(points?.dataset as string);
 });
 
 test("only an install that names Polylane's events worker is bound to it", () => {

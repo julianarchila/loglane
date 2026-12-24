@@ -7,6 +7,8 @@ sidebar:
 
 Every query in Loglane is one JSON object. The Explorer builds it and keeps it in the URL, the API takes it at `POST /api/v1/telemetry/{workspaceId}/query`, and the CLI and MCP server send the same thing. Learn it once and it works everywhere.
 
+For what this shape can't express, such as joining events to each other, write [SQL](/query/sql).
+
 ```json
 {
   "view": "calculations",
@@ -42,7 +44,7 @@ Every query in Loglane is one JSON object. The Explorer builds it and keeps it i
 <Tabs>
   <Tab title="curl">
     ```bash
-    curl https://logs.example.com/api/v1/telemetry/ws_.../query \
+    curl https://console.loglane.dev/api/v1/telemetry/ws_.../query \
       -H "Authorization: Bearer llk_..." \
       -H "content-type: application/json" \
       -d '{"view":"calculations","timeframe":{"from":1764700000000,"to":1764703600000},

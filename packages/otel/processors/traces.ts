@@ -5,6 +5,7 @@ import { type Entry, getTransactionMetadata, obfuscateBlockedField } from "@logl
 import { attributeOtel } from "./attribution";
 import { attributesToObject, mergeAttributes, parseId, type Rejected, scopeAttributes, type UnixNano, unixNanoToBigInt, unixNanoToMs } from "./shared";
 import type { IngestDataset } from "@loglane/telemetry/models";
+import { isAiContentKey } from "@loglane/telemetry/ai/span";
 import { flatten } from "flat";
 import { findMessageField, getTracingMetadata } from "@loglane/telemetry/operations/entry";
 import { exceedsSize, sortableId } from "@loglane/core";
@@ -35,6 +36,8 @@ export async function spansToEntries(dataset: IngestDataset, resourseSpans?: IRe
 
 function spanToEntries(span: ISpan, dataset: IngestDataset): Entry[] {
   const attributes = attributesToObject(span.attributes);
+  // Prompts and replies sent as lists stay one attribute each, not one per word of theirs.
+  for (const [key, value] of Object.entries(attributes)) if (typeof value === "object" && isAiContentKey(key)) attributes[key] = JSON.stringify(value);
   const timings = parseTimings(span);
 
   const source = obfuscateBlockedField(
@@ -241,5 +244,8 @@ export function tryFindSpanError(source: Record<string, unknown>, events: Entry[
 
 function shouldDrop(span: ISpan) {
   if (typeof span !== "object") return true;
-  return exceedsSize(span);
+  if (!exceedsSize(span)) return false;
+  // Prompts and replies are kept apart from the event, with a limit of their own (MAX_AI_CONTENT_CHARS).
+  const attributes = span.attributes?.filter(({ key }) => !key || !isAiContentKey(key));
+  return attributes?.length === span.attributes?.length || exceedsSize({ ...span, attributes });
 }

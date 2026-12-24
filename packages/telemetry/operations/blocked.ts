@@ -74,6 +74,9 @@ const scrubbables = new Set([
   "clientip",
 ]);
 
+/** Whether one part of a key (`password`, `access_token`) names a secret. */
+export const isBlockedName = (name: string): boolean => scrubbables.has(name.toLowerCase());
+
 // `enabled` is the dataset's scrubbing switch: a dataset with scrubbing off keeps these values as sent.
 export function obfuscateBlockedField(parsed: Record<string, string | number | boolean>, enabled = true): { [a: string]: string | number | boolean } {
   if (!enabled) return parsed;

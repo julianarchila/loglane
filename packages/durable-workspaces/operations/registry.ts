@@ -1,6 +1,7 @@
 // The operations each domain of a DurableWorkspace exposes over RPC, by getter name:
 // `getWorkspaceStub(env, id).dashboards.createDashboard(…)`. Kept apart from do.ts (which needs the
 // Workers runtime) so tests can build a fake object from the same lists.
+import * as ai from "./ai";
 import * as alerts from "./alerts";
 import * as dashboards from "./dashboards";
 import * as datasets from "./datasets";
@@ -49,6 +50,7 @@ export const ISSUE_OPERATIONS = ["recordIssueOccurrences", "listIssues", "getIss
 export const SHARE_OPERATIONS = ["listShares", "createShare", "rotateShare", "setShareExpiry", "revokeShare", "resolveShare", "touchShare"] as const;
 export const SNAPSHOT_OPERATIONS = ["recordSnapshot", "listSnapshots", "updateSnapshot", "revokeSnapshot", "resolveSnapshot", "touchSnapshot"] as const;
 export const MARKER_OPERATIONS = ["listMarkers", "getMarker", "previousMarker", "createMarker", "updateMarker", "deleteMarker"] as const;
+export const AI_OPERATIONS = ["createAiScore", "listAiScores", "listAiRatedDown", "summarizeAiScores", "deleteAiScore", "listAiPrices", "setAiPrice", "deleteAiPrice"] as const;
 export const MCP_CLIENT_OPERATIONS = ["recordMcpInitialize", "recordMcpActivity", "listMcpClients"] as const;
 
 export const WORKSPACE_OPERATIONS = {
@@ -61,5 +63,6 @@ export const WORKSPACE_OPERATIONS = {
   shares: { module: shares, names: SHARE_OPERATIONS },
   snapshots: { module: snapshots, names: SNAPSHOT_OPERATIONS },
   markers: { module: markers, names: MARKER_OPERATIONS },
+  ai: { module: ai, names: AI_OPERATIONS },
   mcpClients: { module: mcpClients, names: MCP_CLIENT_OPERATIONS },
 } as const;

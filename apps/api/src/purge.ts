@@ -1,6 +1,7 @@
 import * as logger from "@loglane/core/logger";
 import { sourceMapPrefix } from "@loglane/core/source-maps";
 import { datasetKvPrefix } from "@loglane/durable-workspaces/operations/dataset-config";
+import { aiContentPrefix, aiPricesKvKey } from "@loglane/telemetry/ai";
 import { getWorkspaceStub } from "@loglane/durable-workspaces/stub";
 import { unregisterWorkspaceLinks } from "@loglane/store/public-links";
 import { listWorkspacesToPurge, purgeWorkspaceRows, type Workspace } from "@loglane/store/workspaces";
@@ -10,7 +11,7 @@ import { snapshotPrefix } from "./routes/snapshots";
 import { deleteWorkspaceIcon } from "./workspace-icon";
 
 // The daily purge of workspaces deleted 60 days ago: their Durable Objects, public links, snapshots, source
-// maps, cached settings and D1 rows. Events are not touched here: the lake's go by retention, a day of every workspace at
+// maps, AI prompts and replies, cached settings and D1 rows. Events are not touched here: the lake's go by retention, a day of every workspace at
 // a time, and Analytics Engine drops its own after three months.
 
 export async function runWorkspacePurge(env: Bindings, now: Date): Promise<{ purged: string[]; failed: string[] }> {
@@ -39,6 +40,8 @@ async function purgeWorkspace(env: Bindings, workspace: Workspace, now: number):
   await unregisterWorkspaceLinks(env, id);
   await deleteObjects(env.SNAPSHOTS, snapshotPrefix(id));
   await deleteObjects(env.SOURCE_MAPS, sourceMapPrefix(id));
+  await deleteObjects(env.AI_CONTENT, aiContentPrefix(id));
+  await env.KV.delete(aiPricesKvKey(id));
   await deleteDatasetSettings(env, id);
   await deleteWorkspaceIcon(env, id);
   await stub.purge(workspace.deletedAt ?? now);

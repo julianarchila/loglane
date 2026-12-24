@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OpenConversation from "~/components/ai/OpenConversation.vue";
 import { Button } from "~/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { Icon } from "~/components/ui/icon";
@@ -69,6 +70,7 @@ async function downloadPng() {
 
 <template>
   <div class="flex items-center gap-2" data-screenshot-skip>
+    <OpenConversation :events="events" />
     <Button v-if="showOpen" variant="ghost" size="sm" as-child>
       <a :href="pagePath" @click="onOpen"><Icon :icon="ArrowUpRight01Icon" />Open</a>
     </Button>

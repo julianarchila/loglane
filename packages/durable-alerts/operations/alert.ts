@@ -86,7 +86,8 @@ export async function getState(db: AlertDB): Promise<AlertState | null> {
 const definitionOf = (definition: AlertDefinition) => (definition.kind === "rule" ? definition.rule : definition.kind === "heartbeat" ? definition.heartbeat : definition.endpoint);
 export const alertIdOf = (definition: AlertDefinition) => definitionOf(definition).id;
 // Whether two versions of an endpoint ask the same thing, so earlier passes and failures still count.
-const sameCheck = (a: EndpointDefinition, b: EndpointDefinition) => a.url === b.url && a.method === b.method && JSON.stringify(a.conditions) === JSON.stringify(b.conditions);
+const sameCheck = (a: EndpointDefinition, b: EndpointDefinition) =>
+  a.url === b.url && a.method === b.method && JSON.stringify(a.conditions) === JSON.stringify(b.conditions) && a.conditionCombination === b.conditionCombination;
 const sameQuery = (a: AlertRuleDefinition, b: AlertRuleDefinition) => JSON.stringify(a.query) === JSON.stringify(b.query);
 
 // Stores the definition. A rule whose query changed (or a different group-by) starts its series' counters

@@ -10,7 +10,7 @@ import { zonedDay, zonedTime } from "~/utils/telemetry/results";
 import { fromZonedInput, toZonedInput, zoneLabel } from "~/utils/timezone";
 import { bucketWidthLabel, granularityOptionsFor, MAX_QUERY_DAYS, rangeShortLabel, RELATIVE_PRESETS, resolveTimeframe, type TimeRange } from "~/utils/telemetry/query";
 
-const props = defineProps<{ range: TimeRange; bucketMs?: number; maxDays?: number }>();
+const props = defineProps<{ range: TimeRange; bucketMs?: number; maxDays?: number; hideGranularity?: boolean }>();
 const emit = defineEmits<{ apply: [range: TimeRange, bucketMs: number | undefined] }>();
 
 const AUTO = "auto";
@@ -124,7 +124,7 @@ function applyAbsolute() {
           <p v-if="absoluteError" class="text-xs text-(--ui-error)">{{ absoluteError }}</p>
           <Button type="submit" variant="secondary" size="sm" class="justify-center">Apply</Button>
         </form>
-        <div class="flex flex-col gap-1.5 border-t border-(--ui-border) pt-3">
+        <div v-if="!hideGranularity" class="flex flex-col gap-1.5 border-t border-(--ui-border) pt-3">
           <p class="text-[11px] font-medium uppercase tracking-wide text-(--ui-text-muted)">Granularity</p>
           <USelect v-model="granularity" :items="granularityItems" size="sm" class="w-full" aria-label="Granularity" />
         </div>

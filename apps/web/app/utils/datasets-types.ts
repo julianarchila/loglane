@@ -13,6 +13,8 @@ export interface Dataset {
   scrubDetectors: ScrubDetector[];
   /** More attribute names to mask while scrubbing is on. */
   scrubKeys: string[];
+  /** Whether whole AI prompts and replies are stored. */
+  aiContent: boolean;
   rules: DatasetRule[];
   generated: boolean;
   createdBy: string | null;
@@ -22,7 +24,7 @@ export interface Dataset {
   version: number;
 }
 
-export type DatasetDraft = Pick<Dataset, "description" | "enabled" | "scrub" | "scrubDetectors" | "scrubKeys" | "rules">;
+export type DatasetDraft = Pick<Dataset, "description" | "enabled" | "scrub" | "scrubDetectors" | "scrubKeys" | "aiContent" | "rules">;
 
 export interface RulesPreview {
   kept: boolean;

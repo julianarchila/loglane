@@ -12,6 +12,7 @@ import { getApiError } from "~/utils/api-types";
 import type { Dataset, DatasetDraft, DatasetRule, RulesPreview, ScrubDetector } from "~/utils/datasets-types";
 import { encodeExplorerQuery } from "~/utils/telemetry/query";
 import {
+  MessageSquareTextIcon,
   AlertCircleIcon,
   ArrowUpRight01Icon,
   ChartLineIcon,
@@ -51,6 +52,7 @@ const toDraft = (from: Dataset): DatasetDraft =>
       scrub: from.scrub,
       scrubDetectors: from.scrubDetectors,
       scrubKeys: from.scrubKeys ?? [],
+      aiContent: from.aiContent,
       rules: from.rules,
     }),
   );
@@ -92,7 +94,7 @@ const tabChanged = computed<Record<Tab, boolean>>(() => {
   const next = draft.value;
   if (!saved || !next) return { overview: false, scrubbing: false, rules: false, test: false };
   return {
-    overview: next.enabled !== saved.enabled || next.description !== saved.description,
+    overview: next.enabled !== saved.enabled || next.aiContent !== saved.aiContent || next.description !== saved.description,
     scrubbing: next.scrub !== saved.scrub || !same(next.scrubDetectors, saved.scrubDetectors) || !same(next.scrubKeys, saved.scrubKeys ?? []),
     rules: !same(next.rules, saved.rules),
     test: false,
@@ -222,8 +224,11 @@ async function tryRules() {
   }
   trying.value = true;
   try {
-    const { enabled, scrub, scrubDetectors, scrubKeys, rules } = draft.value;
-    preview.value = await api.test(slug.value, { event: event as Record<string, unknown>, settings: { enabled, scrub, scrubDetectors, scrubKeys, rules: forSave(rules) } });
+    const { enabled, scrub, scrubDetectors, scrubKeys, aiContent, rules } = draft.value;
+    preview.value = await api.test(slug.value, {
+      event: event as Record<string, unknown>,
+      settings: { enabled, scrub, scrubDetectors, scrubKeys, aiContent, rules: forSave(rules) },
+    });
   } catch (error) {
     previewError.value = getApiError("Loglane could not try the rules.", error).message;
   } finally {
@@ -347,6 +352,12 @@ const menu = computed(() => [
             <div class="flex items-start justify-between gap-4">
               <p class="text-sm text-(--ui-text-muted)">When disabled, events sent to this dataset are accepted and dropped.</p>
               <USwitch v-model="draft.enabled" aria-label="Accept events" />
+            </div>
+          </Panel>
+          <Panel title="AI prompts and replies" :icon="MessageSquareTextIcon">
+            <div class="flex items-start justify-between gap-4">
+              <p class="text-sm text-(--ui-text-muted)">Store what is sent to models and what they answer, whole, after scrubbing. When off, that text is removed as it arrives; tokens, cost and errors are still kept.</p>
+              <USwitch v-model="draft.aiContent" aria-label="Store AI prompts and replies" />
             </div>
           </Panel>
           <Panel title="Description" :icon="InfoIcon">

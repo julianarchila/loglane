@@ -200,6 +200,7 @@ export function registerEndpointRoutes(app: OpenAPIHono<RouteEnv>, { authorize }
         url: checkEndpointUrl(input.url),
         method: input.method ?? "GET",
         conditions: checkConditions(input.conditions ?? DEFAULT_CONDITIONS),
+        conditionCombination: input.conditionCombination ?? "and",
         timeoutSeconds: input.timeoutSeconds ?? 10,
       };
       return c.json(await probe(target, Date.now(), depsFor(c).fetch), 200);

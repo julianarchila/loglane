@@ -28,6 +28,8 @@ export type Bindings = {
   SNAPSHOTS?: R2Bucket;
   /** Source maps of browser bundles, which ingest reads. Optional: without it uploading them is unavailable. */
   SOURCE_MAPS?: R2Bucket;
+  /** Prompts and replies of AI spans, which ingest writes. Optional: without it conversations cannot be read. */
+  AI_CONTENT?: R2Bucket;
   /** Dynamic Workers for the MCP server's code mode (search, execute, runCode). Optional: without it those tools say so. */
   LOADER?: WorkerLoader;
 
@@ -44,6 +46,7 @@ export type Bindings = {
   CLOUDFLARE_ACCOUNT_ID: string;
   LAKE_BUCKET: string;
   TELEMETRY_EVENTS_DATASET: string;
+  AI_SPANS_DATASET?: string;
   RECEPTOR_METRICS_DATASET: string;
   RETENTION_DAYS?: string;
 

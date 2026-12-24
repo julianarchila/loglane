@@ -59,7 +59,7 @@ test("a trace belongs to Explorer", () => {
   ]);
 });
 
-test("incidents are their own section, alert rules and heartbeats are settings", () => {
+test("incidents and status are their own sections, alert rules and heartbeats are settings", () => {
   expect(labels("/alerts")).toEqual([["Incidents", null]]);
   expect(labels("/settings/alert-rules")).toEqual([
     ["Settings", "/settings"],
@@ -69,10 +69,7 @@ test("incidents are their own section, alert rules and heartbeats are settings",
     ["Settings", "/settings"],
     ["Heartbeats", null],
   ]);
-  expect(labels("/settings/status")).toEqual([
-    ["Settings", "/settings"],
-    ["Status", null],
-  ]);
+  expect(labels("/status")).toEqual([["Status", null]]);
   expect(labels("/alerts/incidents/inc_1", { "/alerts/incidents/inc_1": "Errors over 5%" })).toEqual([
     ["Incidents", "/alerts"],
     ["Errors over 5%", null],
@@ -109,4 +106,12 @@ test("the first crumb's root is its section's, except a page with no list behind
   expect(sectionRoot("/traces/abc")).toBe("/explore");
   expect(sectionRoot("/settings/tokens")).toBe("/settings");
   expect(sectionRoot("/chart")).toBeUndefined();
+});
+
+test("a conversation sits under its list, in Agents", () => {
+  expect(labels("/agents/conversations/thread", { "/agents/conversations/thread": "conv_1" })).toEqual([
+    ["Agents", "/agents"],
+    ["Conversations", "/agents/conversations"],
+    ["conv_1", null],
+  ]);
 });

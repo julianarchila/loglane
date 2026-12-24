@@ -1,0 +1,37 @@
+---
+title: "OpenClaw"
+description: "Send your OpenClaw agent's runs, model calls and tools to Loglane."
+---
+
+Install its OpenTelemetry plugin:
+
+```bash
+openclaw plugins install @openclaw/diagnostics-otel
+```
+
+Then add this to `~/.openclaw/openclaw.json`:
+
+```json5
+{
+  plugins: {
+    allow: ["diagnostics-otel"],
+    entries: { "diagnostics-otel": { enabled: true } },
+  },
+  diagnostics: {
+    enabled: true,
+    otel: {
+      enabled: true,
+      endpoint: "https://otel.loglane.dev",
+      protocol: "http/protobuf",
+      headers: { "x-loglane-token": "lli_...", "x-loglane-dataset": "prod" },
+      traces: true,
+      logs: true,
+      captureContent: true,
+    },
+  },
+}
+```
+
+If you already have a `plugins.allow` list, add `diagnostics-otel` to it.
+
+`captureContent` sends prompts, replies, tool data and the session's id. Without it, runs aren't grouped into conversations.

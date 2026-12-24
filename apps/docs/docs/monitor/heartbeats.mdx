@@ -10,14 +10,14 @@ A heartbeat monitor watches something that should run on a schedule: a cron job,
 Create one in **Settings → Heartbeats** with an interval, a grace period and destinations. Each monitor has a secret ping URL:
 
 ```bash
-curl -fsS https://events.logs.example.com/hb/<token>        # it ran
-curl -fsS https://events.logs.example.com/hb/<token>/fail   # it failed
+curl -fsS https://events.loglane.dev/hb/<token>        # it ran
+curl -fsS https://events.loglane.dev/hb/<token>/fail   # it failed
 ```
 
 Add the ping to the end of the job:
 
 ```bash
-0 3 * * * /usr/local/bin/backup.sh && curl -fsS https://events.logs.example.com/hb/<token> || curl -fsS https://events.logs.example.com/hb/<token>/fail
+0 3 * * * /usr/local/bin/backup.sh && curl -fsS https://events.loglane.dev/hb/<token> || curl -fsS https://events.loglane.dev/hb/<token>/fail
 ```
 
 A monitor goes **down** when no ping arrives within its interval plus grace, or on a `/fail` ping. It comes back **up** on the next ping. Both are sent to its destinations.

@@ -1,0 +1,23 @@
+---
+title: "Eve"
+description: "Send your Eve agents' turns, model calls and tools to Loglane."
+---
+
+Eve traces every turn. Add a destination:
+
+```ts agent/instrumentation/loglane.ts
+import { otelIntegration } from "eve/instrumentation/otel";
+
+export default otelIntegration();
+```
+
+It reads where to send them from these variables:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="support-agent"
+```
+
+In production, Eve sends prompts and replies only for public channels. To change that, set a `tracePolicy` in [`otel()`](https://eve.dev/docs/observability/otel).

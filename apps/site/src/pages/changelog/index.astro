@@ -1,0 +1,86 @@
+---
+// /changelog: every release on one timeline, newest first. Entries are in src/content/changelog/.
+import { getCollection } from "astro:content";
+import ChangelogEntry from "../../components/ChangelogEntry.astro";
+import Icon from "../../components/Icon.astro";
+import { byDateDesc, CHANGELOG_DESCRIPTION, CHANGELOG_IMAGE, CHANGELOG_TITLE, changelogPath, isoDate, monthOf, SITE } from "../../data/changelog";
+import Base from "../../layouts/Base.astro";
+import { GITHUB_URL } from "../../site";
+
+const entries = (await getCollection("changelog")).sort(byDateDesc);
+const months = [...Map.groupBy(entries, monthOf)];
+
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "Blog",
+  name: "Loglane changelog",
+  url: `${SITE}/changelog/`,
+  blogPost: entries.map((entry) => ({
+    "@type": "BlogPosting",
+    headline: entry.data.title,
+    description: entry.data.description,
+    datePublished: isoDate(entry.data.date),
+    ...(entry.data.updated ? { dateModified: isoDate(entry.data.updated) } : {}),
+    url: `${SITE}${changelogPath(entry)}`,
+  })),
+};
+const LINK = "inline-flex h-9 shrink-0 items-center gap-1.5 text-sm text-muted transition-colors hover:text-highlighted";
+---
+<Base title={CHANGELOG_TITLE} description={CHANGELOG_DESCRIPTION} image={CHANGELOG_IMAGE} active="changelog">
+  <Fragment slot="head">
+    <link rel="alternate" type="text/markdown" href="/changelog.md" />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+  </Fragment>
+
+  <section>
+    <div class="sheet px-4 pt-16 pb-10 sm:px-8 sm:pt-20">
+      <h1 class="text-[clamp(1.5rem,9.2vw,3rem)] leading-[1.02] font-normal tracking-[-0.04em] text-highlighted sm:text-6xl">Changelog</h1>
+      <div class="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-5">
+          <a href="/changelog/rss.xml" class={LINK}><Icon name="rss" class="size-3.5" />RSS</a>
+          <a href={`${GITHUB_URL}/releases`} target="_blank" rel="noopener" class={LINK}>Releases on GitHub<Icon name="arrow-up-right" class="size-3.5" /></a>
+        </div>
+        <label class="relative block w-full sm:w-72">
+          <span class="sr-only">Search the changelog</span>
+          <Icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-dimmed" />
+          <input type="search" data-search placeholder="Search…" autocomplete="off" class="h-9 w-full border border-line-strong bg-canvas pr-3 pl-9 text-base text-highlighted placeholder:text-dimmed sm:text-sm" />
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <section class="band flex-1">
+    <div class="sheet tick-t h-full px-4 pt-12 sm:px-8 sm:pt-14">
+      {months.map(([month, group]) => (
+        <section data-month aria-label={month}>
+          <h2 class="mb-8 text-sm text-dimmed">{month}</h2>
+          {group.map((entry) => <ChangelogEntry entry={entry} latest={entry === entries[0]} />)}
+        </section>
+      ))}
+      <p data-empty hidden class="py-24 text-center text-muted">No releases match your search.</p>
+    </div>
+  </section>
+</Base>
+
+<script>
+  // Search narrows the timeline in place.
+  const entries = [...document.querySelectorAll<HTMLElement>("[data-entry]")];
+  const search = document.querySelector<HTMLInputElement>("[data-search]");
+  const empty = document.querySelector<HTMLElement>("[data-empty]");
+  const textOf = (el: HTMLElement) => (el.textContent ?? "").toLowerCase().replace(/\s+/g, " ");
+
+  const apply = () => {
+    const query = search?.value.trim().toLowerCase() ?? "";
+    for (const entry of entries) {
+      entry.hidden = !textOf(entry).includes(query);
+      // A search opens the lists that hold a match, so it can be seen.
+      if (query) for (const list of entry.querySelectorAll("details")) list.open = textOf(list).includes(query);
+    }
+    for (const month of document.querySelectorAll<HTMLElement>("[data-month]")) month.hidden = !month.querySelector("[data-entry]:not([hidden])");
+    if (empty) empty.hidden = entries.some((entry) => !entry.hidden);
+  };
+
+  search?.addEventListener("input", apply);
+  // A browser can restore the search text when someone comes back to the page.
+  apply();
+</script>

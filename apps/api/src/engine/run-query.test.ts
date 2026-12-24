@@ -65,7 +65,7 @@ describe("events view", () => {
       waeSql,
     } = deps(
       () => [eventRow],
-      () => [{ bucket: TO - 5 * 60_000, n: 3.6, r: 2 }],
+      () => [{ bucket: TO - 5 * 60_000, n: 230.4, r: 128 }],
     );
     const result = await runQuery(d, request({ parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "cart" }] } }));
 
@@ -94,9 +94,9 @@ describe("events view", () => {
     });
     expect(events?.series).toHaveLength(12);
     expect(events?.series[0]?.time).toBe("2026-12-02T11:00:00Z");
-    expect(events?.series[11]).toEqual({ time: "2026-12-02T11:55:00Z", data: [{ value: 4, count: 4, interval: 300, sampleInterval: 1.8, groups: [] }] });
+    expect(events?.series[11]).toEqual({ time: "2026-12-02T11:55:00Z", data: [{ value: 230, count: 230, interval: 300, sampleInterval: 1.8, groups: [] }] });
     expect(events?.series[0]?.data).toEqual([{ value: 0, count: 0, interval: 300, sampleInterval: 1, groups: [] }]);
-    expect(events?.count).toBe(4);
+    expect(events?.count).toBe(230);
     expect(events?.fields.map((field) => field.key)).toEqual([
       "$metadata.duration",
       "$metadata.service",
@@ -165,7 +165,8 @@ describe("calculations view", () => {
       }),
     );
     expect(lakeSql).toHaveLength(0);
-    expect(waeSql).toHaveLength(4);
+    // Totals and series for each calculation, and whether the window was sampled, as the answer is sparse.
+    expect(waeSql).toHaveLength(5);
     const countSql = waeSql.find((sql) => sql.includes("SUM(double4 * double6 * _sample_interval) AS c0") && !sql.includes("AS bucket"));
     expect(countSql).toContain("GROUP BY g0");
     expect(countSql).toContain("HAVING SUM(double4 * double6 * _sample_interval) > 1");
@@ -250,6 +251,78 @@ describe("calculations view", () => {
     await expect(runQuery(d, request({ view: "calculations", parameters: { havings: [{ key: "nope", operation: "gt", value: 1 }] } }))).rejects.toThrow(
       "Telemetry having names no calculation",
     );
+  });
+});
+
+describe("a sparse answer from Analytics Engine", () => {
+  const filters: FilterNode[] = [{ key: "$span.target", operation: "eq", type: "string", value: "status.example.com" }];
+  const window = { from: Date.UTC(2026, 11, 20, 11), to: Date.UTC(2026, 11, 20, 12) };
+  const groupBys = [{ type: "string" as const, value: "$metadata.service" }];
+  const isSampling = (sql: string) => sql.startsWith("SELECT SUM(double4 * _sample_interval) AS n, count() AS r\n");
+  // Analytics Engine answers `points` for the filtered query, over a window with one point kept in `interval`.
+  const wae = (points: Row[], interval: number) => (sql: string) => (isSampling(sql) ? [{ n: 1000 * interval, r: 1000 }] : points);
+  const lakeOne = (sql: string): Row[] =>
+    sql.includes('AS "c0"')
+      ? [{ ...(sql.includes('AS "bucket"') ? { bucket: window.to - 5 * 60_000 } : {}), g0: "outages", c0: 1, n: 1, r: 1 }]
+      : sql.includes('AS "bucket"')
+        ? [{ bucket: window.to - 5 * 60_000, n: 1, r: 1 }]
+        : [{ tsMs: window.to - 1000, dataset: "otel", type: "span", spanId: "abc" }];
+  const calculations = request({ view: "calculations", timeframe: window, parameters: { filters, groupBys } });
+
+  test("a rare event the sample left out is counted from the lake", async () => {
+    const { deps: d, waeSql } = deps(lakeOne, wae([], 15));
+    const result = await runQuery(d, calculations);
+    expect(result.statistics.engine).toBe("lake");
+    expect(result.calculations?.[0]?.aggregates).toEqual([{ value: 1, count: 1, interval: 3600, sampleInterval: 1, groups: [{ key: "$metadata.service", value: "outages" }] }]);
+    expect(result.calculations?.[0]?.series[11]?.data[0]?.value).toBe(1);
+    expect(waeSql.filter(isSampling)).toHaveLength(1);
+    expect(waeSql.find(isSampling)).not.toContain("status.example.com");
+  });
+
+  test("the events view counts the event it lists", async () => {
+    const result = await runQuery(deps(lakeOne, wae([], 15)).deps, request({ timeframe: window, parameters: { filters } }));
+    expect(result.events?.events).toHaveLength(1);
+    expect(result.events?.count).toBe(1);
+  });
+
+  test("an unsampled window, or enough points, stays on the fast path", async () => {
+    const unsampled = deps(lakeOne, wae([], 1));
+    expect((await runQuery(unsampled.deps, calculations)).statistics.engine).toBe("fast-path");
+    expect(unsampled.lakeSql).toHaveLength(0);
+
+    const dense = deps(lakeOne, wae([{ g0: "outages", c0: 1500, n: 1500, r: 100 }], 15));
+    expect((await runQuery(dense.deps, calculations)).calculations?.[0]?.aggregates[0]?.value).toBe(1500);
+    expect(dense.lakeSql).toHaveLength(0);
+    expect(dense.waeSql.filter(isSampling)).toHaveLength(0);
+  });
+
+  test("the fast path's answer stands when the lake is behind or fails", async () => {
+    const points = wae([{ g0: "outages", c0: 45, n: 45, r: 3 }], 15);
+    const behind = await runQuery(deps(lakeOne, points).deps, calculations);
+    expect(behind.statistics.engine).toBe("fast-path");
+    expect(behind.calculations?.[0]?.aggregates[0]?.value).toBe(45);
+
+    const failing = deps(() => {
+      throw new Error("lake down");
+    }, points);
+    expect((await runQuery(failing.deps, calculations)).calculations?.[0]?.aggregates[0]?.value).toBe(45);
+  });
+
+  test("a heatmap falls back with its summary", async () => {
+    const { deps: d } = deps(
+      (sql) => {
+        if (sql.includes('AS "lo"')) return [{ lo: 0, hi: 64, n: 1 }];
+        if (sql.includes('AS "bin"')) return [{ bucket: window.to - 5 * 60_000, bin: 50, n: 1 }];
+        return [{ c0: 1, c1: 64, c2: 64, c3: 64, c4: 64, n: 1, r: 1 }];
+      },
+      wae([], 15),
+    );
+    const result = await runQuery(
+      d,
+      request({ view: "calculations", timeframe: window, parameters: { filters, calculations: [{ operator: "heatmap", key: "$metadata.duration" }] } }),
+    );
+    expect(result.calculations?.[0]?.heatmap?.count).toBe(1);
+    expect(result.calculations?.[0]?.summary?.[0]?.aggregates[0]?.value).toBe(1);
   });
 });
 

@@ -1,5 +1,5 @@
 // The conditions an endpoint check must meet, in Gatus's syntax (github.com/TwiN/gatus#conditions), shared by
-// the api worker, which evaluates them, and the endpoint form, which says what is wrong before saving:
+// the api worker, which evaluates them, and the endpoint form, whose builder reads and writes them:
 //
 //   [STATUS] == 200              [STATUS] == any(200, 204)      [RESPONSE_TIME] < 500
 //   [BODY].status == UP          [BODY].items[0].id == 1        [BODY]["a.b"] == ok
@@ -16,14 +16,14 @@ const UNAVAILABLE = ["[CERTIFICATE_EXPIRATION]", "[DOMAIN_EXPIRATION]", "[IP]", 
 const OPERATOR = /\s(==|!=|<=|>=|<|>)\s/;
 type Operator = "==" | "!=" | "<=" | ">=" | "<" | ">";
 
-type Operand =
+export type Operand =
   | { kind: "literal"; value: string }
   | { kind: "status" | "response_time" | "connected" }
   | { kind: "body"; path: (string | number)[]; fn: "len" | "has" | null }
   | { kind: "any"; values: string[] }
   | { kind: "pattern"; pattern: string };
 
-interface Condition {
+export interface Condition {
   left: Operand;
   operator: Operator;
   right: Operand;
@@ -43,6 +43,12 @@ export interface ConditionResult {
   // What the left side was, when it failed: "[STATUS] (503) == 200".
   actual: string | null;
 }
+
+// How an endpoint's conditions add up: every one must hold, or any one is enough.
+export const CONDITION_COMBINATIONS = ["and", "or"] as const;
+export type ConditionCombination = (typeof CONDITION_COMBINATIONS)[number];
+export const conditionsHold = (results: ConditionResult[], combination: ConditionCombination) =>
+  combination === "or" ? results.some((result) => result.ok) : results.every((result) => result.ok);
 
 class ConditionError extends Error {}
 
@@ -80,7 +86,7 @@ function parseOperand(raw: string): Operand {
   return { kind: "literal", value: unquote(text) };
 }
 
-function parse(text: string): Condition {
+export function parseCondition(text: string): Condition {
   const trimmed = text.trim();
   const match = OPERATOR.exec(trimmed);
   if (!match) throw new ConditionError("Write it as `[STATUS] == 200`, with spaces around the operator.");
@@ -100,7 +106,7 @@ function parse(text: string): Condition {
 export function conditionProblem(text: string): string | null {
   if (text.length > MAX_CONDITION_LENGTH) return `A condition has at most ${MAX_CONDITION_LENGTH} characters.`;
   try {
-    parse(text);
+    parseCondition(text);
     return null;
   } catch (error) {
     return (error as Error).message;
@@ -187,7 +193,7 @@ function equal(left: Operand, right: Operand, observation: CheckObservation): bo
 export function evaluateCondition(text: string, observation: CheckObservation): ConditionResult {
   let condition: Condition;
   try {
-    condition = parse(text);
+    condition = parseCondition(text);
   } catch (error) {
     return { condition: text, ok: false, actual: (error as Error).message };
   }

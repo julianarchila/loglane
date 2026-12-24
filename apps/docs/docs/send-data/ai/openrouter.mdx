@@ -1,0 +1,20 @@
+---
+title: "OpenRouter"
+description: "Send every OpenRouter call to Loglane from its dashboard, with no code changes."
+---
+
+OpenRouter's Broadcast sends a trace of each call, with what it charged you.
+
+1. Open [Settings → Observability](https://openrouter.ai/settings/observability) and turn on **Enable Broadcast**.
+2. Edit **OpenTelemetry Collector** and set the endpoint to `https://otel.loglane.dev/v1/traces`.
+3. Set the headers:
+
+    ```json
+    { "x-loglane-token": "lli_...", "x-loglane-dataset": "prod" }
+    ```
+
+4. Click **Test Connection**, then save.
+
+Send `session_id` and `user` with your requests to group a conversation's calls and see cost per user.
+
+**Privacy Mode** keeps prompts and replies out of the traces.

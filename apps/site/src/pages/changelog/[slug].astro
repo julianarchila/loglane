@@ -1,0 +1,40 @@
+---
+// One release, with everything the timeline folds away or leaves out.
+import { getCollection, type CollectionEntry } from "astro:content";
+import ChangelogEntry from "../../components/ChangelogEntry.astro";
+import Icon from "../../components/Icon.astro";
+import { CHANGELOG_IMAGE, changelogPath, SITE } from "../../data/changelog";
+import Base from "../../layouts/Base.astro";
+
+export async function getStaticPaths() {
+  return (await getCollection("changelog")).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props as { entry: CollectionEntry<"changelog"> };
+const { title, description, date, updated } = entry.data;
+const url = `${SITE}${changelogPath(entry)}`;
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  headline: title,
+  description,
+  datePublished: date.toISOString(),
+  ...(updated ? { dateModified: updated.toISOString() } : {}),
+  url,
+  mainEntityOfPage: url,
+  image: `${SITE}${CHANGELOG_IMAGE.src}`,
+  publisher: { "@type": "Organization", name: "Loglane", url: `${SITE}/` },
+};
+---
+<Base title={`${title} · Loglane`} description={description} image={CHANGELOG_IMAGE} active="changelog">
+  <Fragment slot="head">
+    <link rel="alternate" type="text/markdown" href={`/changelog/${entry.id}.md`} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+  </Fragment>
+  <div class="sheet flex-1 px-4 pt-10 sm:px-8 sm:pt-14">
+    <a href={`/changelog/#${entry.id}`} class="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-highlighted"><Icon name="arrow-left" class="size-3.5" />All releases</a>
+    <div class="mt-10">
+      <ChangelogEntry entry={entry} standalone />
+    </div>
+  </div>
+</Base>

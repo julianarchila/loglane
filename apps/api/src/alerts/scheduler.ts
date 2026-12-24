@@ -159,7 +159,7 @@ const endpointSource = (endpoint: EndpointMonitor, reason: string | null): Alert
 const SOURCE_PATHS: Record<AlertSource["kind"], (id: string) => string> = {
   rule: (id) => `/alerts/rules/${id}`,
   heartbeat: () => "/alerts/heartbeats",
-  endpoint: (id) => `/settings/status?endpoint=${id}`,
+  endpoint: (id) => `/status?endpoint=${id}`,
 };
 
 // Links into the app, under the workspace's slug: /<slug>/alerts/…

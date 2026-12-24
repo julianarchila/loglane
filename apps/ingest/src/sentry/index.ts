@@ -112,7 +112,7 @@ export async function handleSentry(request: Request, env: IngestBindings, ctx: E
     const events = [...(await logRecordsToEntries(dataset, resourceLogs, rejected)), ...(await spansToEntries(dataset, resourceSpans, rejected))];
     if (rejected.count) metrics.dropped(token.id, dataset.slug, rejected.count);
 
-    const fastPath = new TelemetryFastPath(env.TELEMETRY_EVENTS);
+    const fastPath = TelemetryFastPath.of(env);
     const { failedEvents } = await ingestBatches(events, async (batch) => {
       await ingestOtel(env, metrics, fastPath, { dataset, workspaceId, tokenId: token.id, events: batch, source: "sentry" });
       metrics.sent(token.id, dataset.slug, batch.length);

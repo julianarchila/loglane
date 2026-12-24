@@ -26,7 +26,7 @@ In the app, **Send data** in Explorer's **⋯** menu has the DSN with your domai
   <Tab title="JavaScript">
     ```javascript
     Sentry.init({
-      dsn: "https://lli_...@events.logs.example.com/prod/web/1",
+      dsn: "https://lli_...@events.loglane.dev/prod/web/1",
       environment: "production",
       release: "web@1.4.0",
       tracesSampleRate: 1,
@@ -36,7 +36,7 @@ In the app, **Send data** in Explorer's **⋯** menu has the DSN with your domai
   <Tab title="Python">
     ```python
     sentry_sdk.init(
-        dsn="https://lli_...@events.logs.example.com/prod/billing/1",
+        dsn="https://lli_...@events.loglane.dev/prod/billing/1",
         environment="production",
         release="billing@2.0.0",
         traces_sample_rate=1.0,
@@ -56,7 +56,7 @@ A browser app is minified, so its stack traces name files like `index-BK3f9a1c.j
 Turn source maps on in your bundler, then run this between the build and the deploy, with an API key that has the `source_maps:write` scope:
 
 ```bash
-LOGLANE_URL=https://logs.example.com LOGLANE_API_KEY=llk_... \
+LOGLANE_URL=https://console.loglane.dev LOGLANE_API_KEY=llk_... \
   loglane source-maps upload dist --delete-maps
 ```
 

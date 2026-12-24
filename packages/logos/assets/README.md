@@ -28,3 +28,5 @@ The `opentelemetry.svg` asset is the OpenTelemetry project icon from the
 with its style element removed and a 48 by 48 size set.
 
 The `mcp.svg` asset is the Model Context Protocol mark from [Simple Icons](https://simpleicons.org) (CC0), drawn in `currentColor` so it takes the text colour around it.
+
+The `tanstack.svg` asset is from [Simple Icons](https://simpleicons.org) (CC0). `eve.svg` is from [vercel/eve](https://github.com/vercel/eve) (Apache-2.0), `litellm.svg` from [BerriAI/litellm](https://github.com/BerriAI/litellm) (MIT) and `oh_my_pi.svg` from [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) (MIT). TanStack, LiteLLM, Oh My Pi, LangGraph, LangSmith and Voyage are drawn in `currentColor`, so they take the text colour around them.

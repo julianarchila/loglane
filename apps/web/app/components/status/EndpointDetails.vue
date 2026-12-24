@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { describeCondition } from "@loglane/core/endpoint-condition-builder";
 import CheckBars from "~/components/status/CheckBars.vue";
 import ConditionList from "~/components/status/ConditionList.vue";
 import Panel from "~/components/Panel.vue";
@@ -105,7 +106,9 @@ const responses = computed(() => {
         <dt class="text-(--ui-text-muted)">Request</dt>
         <dd class="min-w-0 font-mono break-all">{{ endpoint.method }} {{ endpoint.url }}</dd>
         <dt class="text-(--ui-text-muted)">Conditions</dt>
-        <dd class="flex min-w-0 flex-col gap-1 font-mono"><span v-for="condition in endpoint.conditions" :key="condition" class="break-words">{{ condition }}</span></dd>
+        <dd class="flex min-w-0 flex-col gap-1">
+          <span v-for="(condition, at) in endpoint.conditions" :key="at" class="break-words" :title="condition"><span v-if="at" class="mr-1 text-(--ui-text-muted)">{{ endpoint.conditionCombination }}</span>{{ describeCondition(condition) }}</span>
+        </dd>
         <dt class="text-(--ui-text-muted)">Every</dt>
         <dd>{{ formatSeconds(endpoint.intervalSeconds) }}</dd>
         <dt class="text-(--ui-text-muted)">Incident</dt>

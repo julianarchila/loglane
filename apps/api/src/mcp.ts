@@ -75,7 +75,7 @@ export type McpWorkspace = { id: string; slug: string; name: string };
 export class McpWorkspaceError extends Error {}
 
 const KEYS_NOTE =
-  "Telemetry keys are `$metadata.<name>` for the fields every event carries (`$metadata.service`, `$metadata.level`, `$metadata.message`, `$metadata.error`, `$metadata.traceId`, `$metadata.spanName`, `$metadata.statusCode`, `$metadata.duration`, `$metadata.path`, `$metadata.method`), `dataset` for the dataset label, and attribute names as the sender sent them (`http.route`, `user.id`). List them with telemetryKeys and their values with telemetryValues before querying with telemetryQuery.";
+  "Telemetry keys are `$metadata.<name>` for the fields every event carries (`$metadata.service`, `$metadata.level`, `$metadata.message`, `$metadata.error`, `$metadata.traceId`, `$metadata.spanName`, `$metadata.statusCode`, `$metadata.duration`, `$metadata.path`, `$metadata.method`), `dataset` for the dataset label, and attribute names as the sender sent them (`http.route`, `user.id`). List them with telemetryKeys and their values with telemetryValues before querying with telemetryQuery. For a join, a funnel, retention or anything else telemetryQuery cannot express, write SQL with telemetrySql.";
 
 const WORKSPACE_NOTE =
   "Every workspace operation takes `workspaceId`, the workspace's id (ws_…) or its slug. When this session has a workspace (an API key's own, or the one the MCP URL names with `?workspace=<id or slug>`), leave it out and the session's workspace is used; in `execute` paths write `{workspaceId}` and it is filled in. List the workspaces you can reach with workspacesList.";

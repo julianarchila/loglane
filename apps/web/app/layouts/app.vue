@@ -29,6 +29,8 @@ import {
   SettingsIcon,
   SirenIcon,
   UsersIcon,
+  BotIcon,
+  CoinsIcon,
 } from "~/utils/icons";
 import { useWorkspace, useWorkspacePath } from "~/composables/useWorkspace";
 import { pathInWorkspace } from "~/utils/workspaces";
@@ -50,11 +52,13 @@ const here = computed(() => pathInWorkspace(route.path));
 const main: NavItem[] = [
   // Traces are a tab of Explorer, and a trace's own page belongs to it too.
   { label: "Explorer", icon: ChartLineIcon, to: "/explore", active: () => here.value === "/explore" || here.value.startsWith("/traces") },
+  { label: "Agents", icon: BotIcon, to: "/agents", active: () => here.value === "/agents" || here.value.startsWith("/agents/") },
   { label: "Services", icon: ServerIcon, to: "/services", active: () => here.value.startsWith("/services") },
   { label: "Service map", icon: NetworkIcon, to: "/service-map", active: () => here.value === "/service-map" },
   { label: "Metrics", icon: ActivityIcon, to: "/metrics", active: () => here.value === "/metrics" },
   { label: "Issues", icon: BugIcon, to: "/issues", active: () => here.value.startsWith("/issues") },
   { label: "Incidents", icon: SirenIcon, to: "/alerts", active: () => here.value === "/alerts" || here.value.startsWith("/alerts/incidents") },
+  { label: "Status", icon: RadarIcon, to: "/status", active: () => here.value === "/status" },
   { label: "Dashboards", icon: LayoutDashboardIcon, to: "/dashboards", active: () => here.value.startsWith("/dashboards") },
   { label: "Markers", icon: PinIcon, to: "/markers", active: () => here.value.startsWith("/markers") },
   { label: "Queries", icon: BookmarkIcon, to: "/queries", active: () => here.value === "/queries" },
@@ -68,9 +72,9 @@ const settings: NavItem[] = [
   { label: "API keys", icon: KeyIcon, to: "/settings/api-keys", active: () => here.value === "/settings/api-keys" },
   { label: "Alert rules", icon: BellIcon, to: "/settings/alert-rules", active: () => here.value.startsWith("/settings/alert-rules") },
   { label: "Destinations", icon: MegaphoneIcon, to: "/settings/destinations", active: () => here.value === "/settings/destinations" },
+  { label: "Model prices", icon: CoinsIcon, to: "/settings/model-prices", active: () => here.value === "/settings/model-prices" },
   { label: "Snapshots", icon: CameraIcon, to: "/settings/snapshots", active: () => here.value === "/settings/snapshots" },
   { label: "Heartbeats", icon: HeartPulseIcon, to: "/settings/heartbeats", active: () => here.value === "/settings/heartbeats" },
-  { label: "Status", icon: RadarIcon, to: "/settings/status", active: () => here.value === "/settings/status" },
   { label: "Health", icon: GaugeIcon, to: "/settings/health", active: () => here.value === "/settings/health" },
   // The audit trail is not one of the datasets: this opens it in the Explorer.
   { label: "Audit log", icon: HistoryIcon, to: "/explore", query: { q: encodeExplorerQuery(auditTrailQuery()) }, active: () => false },

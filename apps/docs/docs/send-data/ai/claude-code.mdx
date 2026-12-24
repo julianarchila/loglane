@@ -1,0 +1,38 @@
+---
+title: "Claude Code"
+description: "See what Claude Code does and costs, for you or your whole team."
+---
+
+Claude Code sends its own traces. Add this to `~/.claude/settings.json`, or to your organization's managed settings:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+    "OTEL_TRACES_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.loglane.dev",
+    "OTEL_EXPORTER_OTLP_HEADERS": "x-loglane-token=lli_...,x-loglane-dataset=claude-code"
+  }
+}
+```
+
+Each prompt is one trace, with its model calls, tools and sub-agents.
+
+## Prompts and tools
+
+Claude Code leaves these out unless you ask for them:
+
+| Variable | What it adds |
+| --- | --- |
+| `OTEL_LOG_USER_PROMPTS=1` | What you asked, and Claude's replies |
+| `OTEL_LOG_TOOL_DETAILS=1` | Commands, file paths and tool arguments |
+| `OTEL_LOG_TOOL_CONTENT=1` | What tools returned |
+
+Claude's replies are sent as logs, so they show in the [Explorer](/explore/explorer) and not in the conversation.
+
+## Claude Agent SDK
+
+The Agent SDK runs Claude Code, so the same variables work. Set them in your app's environment.

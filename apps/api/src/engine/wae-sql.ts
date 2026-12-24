@@ -53,6 +53,14 @@ export function waeCountSeriesSql(scope: WaeScope, plan: AlignedBuckets): string
   return `SELECT ${waeBucketSql(plan, EVENT_TIME)} AS bucket, SUM(${waeWeightSql()}) AS n, count() AS r\nFROM ${from(scope)}\nWHERE ${waeWhere(scope)}\nGROUP BY bucket\nORDER BY bucket\nLIMIT ${plan.count}\nFORMAT JSON`;
 }
 
+// How many events the scope's points stand for (n) and how many points there are (r), whatever the filters:
+// n above r means events were left out, so a filter that matches few of them may match no point. The ingest
+// rules' own sample interval is not part of it, because the lake does not hold those events either.
+export function waeSamplingSql(scope: WaeScope): string {
+  const unfiltered = { ...scope, filters: undefined, filterCombination: undefined };
+  return `SELECT SUM(${waeDouble("weight")} * _sample_interval) AS n, count() AS r\nFROM ${from(scope)}\nWHERE ${waeWhere(unfiltered)}\nFORMAT JSON`;
+}
+
 function waeGroupExpressions(shape: CalculationShape): Array<{ sql: string; numeric: boolean }> {
   return (shape.groupBys ?? []).map((groupBy) => {
     const column = waeColumn(resolveKey(groupBy.value, groupBy.type));

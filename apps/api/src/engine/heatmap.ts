@@ -5,6 +5,7 @@ import { LAKE_COUNT, lakeCountIfSql, waeWeightSql } from "./aggregates";
 import { lakeBucketSql, waeBucketSql } from "./buckets";
 import { engineForCalculations, type Scope } from "./choose";
 import type { QueryRunner } from "./clients";
+import type { SparseFallback } from "./sparse";
 import { lakePresenceSql, lakeValueSql, resolveKey, type ResolvedKey, valueTypeOf, waeColumn, waeDouble, waePresenceSql } from "./fields";
 import { LAKE_FROM, type LakeScope, lakeWhere } from "./lake-sql";
 import { toNumber } from "./mapping";
@@ -68,7 +69,7 @@ const EVENT_TIME = waeDouble("timestampMs");
 
 export function waeHeatmapRangeSql(scope: WaeScope, resolved: ResolvedKey): string {
   const column = waeNumber(resolved);
-  return `SELECT min(${column.column}) AS lo, max(${column.column}) AS hi, SUM(${waeWeightSql()}) AS n\nFROM ${quoteIdentifier(scope.dataset)}\nWHERE ${waeWhere(scope, [waePresenceSql(column)])}\nFORMAT JSON`;
+  return `SELECT min(${column.column}) AS lo, max(${column.column}) AS hi, SUM(${waeWeightSql()}) AS n, count() AS r\nFROM ${quoteIdentifier(scope.dataset)}\nWHERE ${waeWhere(scope, [waePresenceSql(column)])}\nFORMAT JSON`;
 }
 
 export function waeHeatmapSql(scope: WaeScope, resolved: ResolvedKey, plan: AlignedBuckets, range: HeatmapRange, bins = HEATMAP_BINS): string {
@@ -120,10 +121,18 @@ export async function runHeatmap(
   scopes: { lake: LakeScope; wae: WaeScope },
   calculation: Calculation,
   plan: AlignedBuckets,
+  sparse: SparseFallback,
 ): Promise<HeatmapResult> {
   const resolved = heatmapKey(calculation);
   const empty: HeatmapResult = { min: 0, max: 0, bins: HEATMAP_BINS, startMs: plan.startMs, grainMs: plan.grainMs, buckets: plan.count, count: 0, cells: [] };
   const [bounds] = engine === "fast-path" ? await runner.runWae(waeHeatmapRangeSql(scopes.wae, resolved)) : await runner.runLake(lakeHeatmapRangeSql(scopes.lake, resolved));
+  if (engine === "fast-path") {
+    const fromLake = await sparse.read(toNumber(bounds?.r) ?? 0, async () => {
+      const answer = await runHeatmap(runner, "lake", scopes, calculation, plan, sparse);
+      return { answer, events: answer.count };
+    });
+    if (fromLake) return fromLake;
+  }
   const range = heatmapRange(toNumber(bounds?.lo), toNumber(bounds?.hi), toNumber(bounds?.n) ?? 0);
   if (!range) return empty;
   const rows =

@@ -11,7 +11,11 @@
     "./query": "./query/index.ts",
     "./ingestion-signal": "./ingestion-signal.ts",
     "./explorer": "./explorer/index.ts",
-    "./datasets": "./datasets/index.ts"
+    "./datasets": "./datasets/index.ts",
+    "./sql": "./sql/index.ts",
+    "./ai": "./ai/index.ts",
+    "./ai/products": "./ai/products.ts",
+    "./ai/span": "./ai/span.ts"
   },
   "scripts": {
     "test": "bun test",

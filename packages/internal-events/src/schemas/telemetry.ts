@@ -1,3 +1,4 @@
+import type { AiPrice, AiScore } from "@loglane/durable-workspaces/models/ai";
 import type { Dataset } from "@loglane/durable-workspaces/models/datasets";
 import type { Issue } from "@loglane/durable-workspaces/models/issues";
 import type { Marker } from "@loglane/durable-workspaces/models/markers";
@@ -10,6 +11,10 @@ export const telemetryEventTypes = [
   "marker.created",
   "marker.updated",
   "marker.deleted",
+  "ai_score.created",
+  "ai_score.deleted",
+  "ai_price.updated",
+  "ai_price.deleted",
   "issue.detected",
   "issue.updated",
   "issue.resolved",
@@ -28,6 +33,12 @@ export type MarkerCreated = MarkerEvent<"marker.created">;
 export type MarkerUpdated = MarkerEvent<"marker.updated">;
 export type MarkerDeleted = MarkerEvent<"marker.deleted">;
 
+type ScoreEvent<Type extends string> = Event<Type, "ai_score", { score: Pick<AiScore, "id"> }>;
+export type AiScoreCreated = ScoreEvent<"ai_score.created">;
+export type AiScoreDeleted = ScoreEvent<"ai_score.deleted">;
+export type AiPriceUpdated = Event<"ai_price.updated", "ai_price", { price: Pick<AiPrice, "model" | "input" | "output" | "cacheRead" | "cacheWrite"> }>;
+export type AiPriceDeleted = Event<"ai_price.deleted", "ai_price", { model: string }>;
+
 type IssueEvent<Type extends string, Data extends Record<string, unknown> = { issue: Issue }> = Event<Type, "issue", Data>;
 export type IssueDetected = IssueEvent<"issue.detected", { issue: Pick<Issue, "id"> & Partial<Issue>; dataset: string; service: string | null }>;
 export type IssueUpdated = IssueEvent<"issue.updated", { issue: Issue; changes: string[] }>;
@@ -43,6 +54,10 @@ export type TelemetryInternalEvent =
   | MarkerCreated
   | MarkerUpdated
   | MarkerDeleted
+  | AiScoreCreated
+  | AiScoreDeleted
+  | AiPriceUpdated
+  | AiPriceDeleted
   | IssueDetected
   | IssueUpdated
   | IssueResolved

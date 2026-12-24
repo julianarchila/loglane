@@ -1,6 +1,9 @@
 import * as logger from "@loglane/core/logger";
 import { type DatasetConfig, type DatasetRule, globToRegExp, type RuleCondition, type ScrubDetector, scrubKeyMatcher } from "@loglane/telemetry/datasets";
+import { saidBy } from "@loglane/telemetry/ai/products";
+import { holdsAiContent, isAiContentKey } from "@loglane/telemetry/ai/span";
 import type { Entry } from "@loglane/telemetry/models";
+import { isBlockedName } from "@loglane/telemetry/operations";
 
 // A dataset's ingest rules, applied to each event after it is parsed and before it is stored. Rules run in
 // order: a drop, or a sample that leaves the event out, ends the list for that event. Secret values found
@@ -146,6 +149,30 @@ function editAttributes(entry: Entry, globs: string[], edit: (value: unknown) =>
   }
 }
 
+// ---------- prompts and replies ----------
+
+/** Whether a dataset keeps what was said to and by its models. Without its settings (they could not be read) nothing has looked for secrets and it may have said no, so it does not. */
+export function keepsAiContent(settings: { aiContent?: boolean } | undefined): boolean {
+  return settings !== undefined && settings.aiContent !== false;
+}
+
+/** Removes what was said to and by a model from an event of any kind. */
+export function removeAiContent(entry: Entry) {
+  const said = saidBy(sourceObject(entry) ?? (entry as Record<string, unknown>));
+  const remove = (target: Record<string, unknown>, path: string) => {
+    for (const [key, value] of Object.entries(target)) {
+      if (!path && target === entry && key.startsWith("_")) continue;
+      if (holdsAiContent(path + key) || said?.(path + key)) {
+        editCopies(entry, key, value, undefined);
+        delete target[key];
+      } else if (value && typeof value === "object" && !Array.isArray(value)) remove(value as Record<string, unknown>, `${path}${key}.`);
+    }
+  };
+  const source = sourceObject(entry);
+  if (source) remove(source, "");
+  remove(entry, "");
+}
+
 function maskValue(value: unknown): unknown {
   if (value === null || value === undefined) return value;
   return MASK.slice(0, Math.max(1, Math.min(MASK.length, String(value).length)));
@@ -182,9 +209,47 @@ function luhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+// `eyJ…` can start again at every hyphen of a run, and each start would read the run to its end. When the first start in
+// a run is not a token, no later one in it is.
+function replaceJwts(text: string): string {
+  const start = /\beyJ/g;
+  const token = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/y;
+  const run = /[A-Za-z0-9_-]*/y;
+  let out = "";
+  let done = 0;
+  for (let found = start.exec(text); found; found = start.exec(text)) {
+    token.lastIndex = run.lastIndex = found.index;
+    if (token.test(text)) {
+      out += `${text.slice(done, found.index)}[REDACTED:jwt]`;
+      done = start.lastIndex = token.lastIndex;
+    } else {
+      run.test(text);
+      start.lastIndex = run.lastIndex;
+    }
+  }
+  return done ? out + text.slice(done) : text;
+}
+
+// Found by the @, then read backwards: a long word without one is never read from each of its letters.
+function replaceEmails(text: string): string {
+  const domain = /@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  let out = "";
+  let done = 0;
+  for (let found = domain.exec(text); found; found = domain.exec(text)) {
+    let start = found.index;
+    while (start > done && /[A-Za-z0-9._%+-]/.test(text[start - 1] as string)) start--;
+    if (start === found.index) continue;
+    out += `${text.slice(done, start)}[REDACTED:email]`;
+    done = domain.lastIndex;
+  }
+  return done ? out + text.slice(done) : text;
+}
+
+// Each reads a text in time that grows with its length alone, so a prompt can be scanned whole.
 const DETECTORS: Record<ScrubDetector, (text: string) => string> = {
-  jwt: (text) => text.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[REDACTED:jwt]"),
-  bearer: (text) => text.replace(/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [REDACTED:credential]"),
+  jwt: replaceJwts,
+  // The space between the two can be written as an escape, in JSON that was cut short or quoted in a sentence.
+  bearer: (text) => text.replace(/\b(Bearer|Basic|Token)(?:\s|\\+(?:[nrt]|u00(?:0[9ad]|20)))+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [REDACTED:credential]"),
   api_key: (text) =>
     text.replace(
       /\b(?:AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|[sr]k_(?:live|test)_[0-9A-Za-z]{16,}|whsec_[0-9A-Za-z]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[abposr]-[A-Za-z0-9-]{10,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|cfat_[A-Za-z0-9_-]{20,})\b/g,
@@ -195,28 +260,75 @@ const DETECTORS: Record<ScrubDetector, (text: string) => string> = {
       const digits = match.replace(/[ -]/g, "");
       return digits.length >= 13 && digits.length <= 19 && luhn(digits) ? "[REDACTED:card]" : match;
     }),
-  email: (text) => text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED:email]"),
+  email: replaceEmails,
   ip: (text) =>
     text.replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g, "[REDACTED:ip]").replace(/\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b/gi, "[REDACTED:ip]"),
 };
 
+const detect = (text: string, detectors: readonly ScrubDetector[]) => detectors.reduce((scrubbed, detector) => DETECTORS[detector](scrubbed), text);
+
 export function scrubText(text: string, detectors: readonly ScrubDetector[]): string {
   if (text.length < 6) return text;
   const head = text.length > MAX_SCAN_CHARS ? text.slice(0, MAX_SCAN_CHARS) : text;
-  let scrubbed = head;
-  for (const detector of detectors) scrubbed = DETECTORS[detector](scrubbed);
+  const scrubbed = detect(head, detectors);
   return scrubbed === head ? text : scrubbed + text.slice(head.length);
+}
+
+const MAX_JSON_DEPTH = 32;
+
+interface ContentScrub {
+  detectors: readonly ScrubDetector[];
+  blocked: (name: string) => boolean;
+}
+
+// What was said, scrubbed as it reads and not as it is escaped: JSON is decoded first, and so is JSON inside it, as tool
+// arguments often are. `{"password": "…"}` is masked by its name, as an attribute of that name is.
+function scrubSaid(value: unknown, scrub: ContentScrub, depth = 0): unknown {
+  if (typeof value === "string") return scrubSaidText(value, scrub, depth);
+  if (typeof value === "number") {
+    const text = String(value);
+    const scrubbed = detect(text, scrub.detectors);
+    return scrubbed === text ? value : scrubbed;
+  }
+  if (!value || typeof value !== "object") return value;
+  if (depth >= MAX_JSON_DEPTH) return detect(JSON.stringify(value), scrub.detectors);
+  if (Array.isArray(value)) return value.map((item) => scrubSaid(item, scrub, depth + 1));
+  return Object.fromEntries(
+    Object.entries(value).map(([name, item]) => {
+      const scalar = typeof item === "string" || typeof item === "number";
+      return [detect(name, scrub.detectors), scalar && scrub.blocked(name) ? maskValue(item) : scrubSaid(item, scrub, depth + 1)];
+    }),
+  );
+}
+
+/** Prompts and replies are kept whole, so they are scanned whole. */
+function scrubSaidText(text: string, scrub: ContentScrub, depth = 0): string {
+  let said = text;
+  const first = /\S/.exec(text)?.[0];
+  if (depth < MAX_JSON_DEPTH && (first === "{" || first === "[" || first === '"')) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      const after = JSON.stringify(scrubSaid(parsed, scrub, depth + 1));
+      // Left as it was written unless something in it was a secret.
+      if (after !== JSON.stringify(parsed)) said = after;
+    } catch {
+      // Not JSON, or not all of it.
+    }
+  }
+  return detect(said, scrub.detectors);
 }
 
 // The event's own text columns. Ids and the service name are left alone: a long number in one can pass for a card.
 const SCRUBBED_FIELDS = ["_message", "_error", "_url", "_path", "_spanName", "_transactionName"] as const;
 
-function scrubEntry(entry: Entry, detectors: readonly ScrubDetector[]) {
+function scrubEntry(entry: Entry, content: ContentScrub) {
+  const { detectors } = content;
   const scrub = (value: unknown) => (typeof value === "string" ? scrubText(value, detectors) : value);
   for (const field of SCRUBBED_FIELDS) if (entry[field]) entry[field] = scrubText(entry[field], detectors);
   if (typeof entry._source === "string") entry._source = scrubText(entry._source, detectors);
   const source = sourceObject(entry);
-  if (source) for (const key of Object.keys(source)) source[key] = scrub(source[key]);
+  const said = source && saidBy(source);
+  if (source) for (const key of Object.keys(source)) source[key] = isAiContentKey(key) || said?.(key) ? scrubSaid(source[key], content) : scrub(source[key]);
   for (const key of Object.keys(entry)) if (!key.startsWith("_")) entry[key] = scrub(entry[key]);
 }
 
@@ -249,7 +361,7 @@ export function applyDatasetRules(
   const rules = config.rules.filter((rule) => rule.enabled);
   const detectors = config.scrub ? config.scrubDetectors : [];
   const keys = config.scrub ? (config.scrubKeys ?? []) : [];
-  if (!rules.length && !detectors.length && !keys.length) return { kept: entries, dropped: 0 };
+  if (!rules.length && !config.scrub) return { kept: entries, dropped: 0 };
   const scrubbedKey = scrubKeyMatcher(keys);
 
   const kept: Entry[] = [];
@@ -257,12 +369,14 @@ export function applyDatasetRules(
     try {
       if (applyRules(rules, entry)) {
         if (keys.length) maskScrubKeys(entry, scrubbedKey);
-        if (detectors.length) scrubEntry(entry, detectors);
+        if (config.scrub) scrubEntry(entry, { detectors, blocked: (name) => isBlockedName(name) || scrubbedKey(name) });
         kept.push(entry);
       }
     } catch (error) {
       // A rule that throws keeps the event as it is: losing data silently would be worse.
       logger.error("Dataset rule failed", { dataset: entry._dataset }, error);
+      // Its prompts may not have been scrubbed.
+      removeAiContent(entry);
       kept.push(entry);
     }
   }

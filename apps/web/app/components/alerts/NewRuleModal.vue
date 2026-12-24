@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { alertScheduleProblem } from "@loglane/core/alert-schedule";
+import ModalSteps from "~/components/ModalSteps.vue";
 import RuleConditionForm from "~/components/alerts/RuleConditionForm.vue";
 import RuleDetailsForm from "~/components/alerts/RuleDetailsForm.vue";
 import RulePreview from "~/components/alerts/RulePreview.vue";
@@ -10,7 +11,7 @@ import { useAlertsApi } from "~/composables/api/alerts";
 import { useSettings } from "~/composables/useSettings";
 import { getApiError } from "~/utils/api-types";
 import { type Destination, defaultRuleDraft, type RuleDraft } from "~/utils/alerts-types";
-import { ArrowLeftIcon, CheckIcon } from "~/utils/icons";
+import { ArrowLeftIcon } from "~/utils/icons";
 import { calculationLabel, canShowOnDashboard, defaultExplorerQuery, type ExplorerQuery } from "~/utils/telemetry/query";
 const wp = useWorkspacePath();
 
@@ -18,7 +19,11 @@ const wp = useWorkspacePath();
 // about it, then one check run now before it is created. Earlier steps stay one click away in the
 // indicator; later ones open once the steps before them are complete.
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ initialQuery?: ExplorerQuery | null }>();
+const props = defineProps<{
+  initialQuery?: ExplorerQuery | null /** A ready-made rule to start from. */;
+  initialDraft?: RuleDraft | null /** Stay on this page once the rule is made. */;
+  stay?: boolean;
+}>();
 
 const api = useAlertsApi();
 const toast = useToast();
@@ -33,12 +38,13 @@ const STEPS = [
 type Step = (typeof STEPS)[number]["id"];
 
 const startQuery = (): ExplorerQuery => {
-  const query = props.initialQuery ?? defaultExplorerQuery();
+  const query = props.initialDraft?.query ?? props.initialQuery ?? defaultExplorerQuery();
   return { ...query, view: "calculations", calculations: query.calculations.length ? query.calculations : [{ operator: "count" }] };
 };
 
 const step = ref<Step>("query");
-const draft = ref<RuleDraft>(defaultRuleDraft(startQuery()));
+const startDraft = (): RuleDraft => ({ ...defaultRuleDraft(startQuery()), ...props.initialDraft, query: startQuery() });
+const draft = ref<RuleDraft>(startDraft());
 const query = ref<ExplorerQuery>(startQuery());
 const explorer = ref<{ draft: ExplorerQuery } | null>(null);
 const session = ref(0);
@@ -46,10 +52,20 @@ const destinations = ref<Destination[] | null>(null);
 const creating = ref(false);
 
 // Every opening starts over.
+// Each opening remounts the window, so it lands on top of a side panel it is opened from (see ResizableSlideover).
+const mountKey = ref(0);
+watch(
+  open,
+  (now, before) => {
+    if (now && !before) mountKey.value++;
+  },
+  { flush: "sync" },
+);
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  step.value = "query";
-  draft.value = defaultRuleDraft(startQuery());
+  // A ready-made rule is complete: what is left to decide is when it breaches.
+  step.value = props.initialDraft ? "condition" : "query";
+  draft.value = startDraft();
   query.value = startQuery();
   session.value += 1;
   void loadSettings();
@@ -94,9 +110,10 @@ async function create() {
     toast.add({
       title: "Rule created",
       description: `Checked every ${created.evaluationIntervalMinutes === 1 ? "minute" : `${created.evaluationIntervalMinutes} minutes`} from now on.`,
+      actions: props.stay ? [{ label: "Open the rule", onClick: () => void navigateTo(wp(`/settings/alert-rules/${created.id}`)) }] : undefined,
     });
     open.value = false;
-    await navigateTo(wp(`/settings/alert-rules/${created.id}`));
+    if (!props.stay) await navigateTo(wp(`/settings/alert-rules/${created.id}`));
   } catch (error) {
     toast.add({ title: getApiError("Loglane could not create the rule.", error).message, color: "error" });
   } finally {
@@ -106,47 +123,9 @@ async function create() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="New alert rule" :ui="{ content: 'sm:max-w-6xl h-[min(56rem,92vh)] flex flex-col', body: 'flex min-h-0 flex-1 flex-col p-0 sm:p-0', footer: 'justify-between' }">
+  <UModal :key="mountKey" v-model:open="open" title="New alert rule" :ui="{ content: 'sm:max-w-6xl h-[min(56rem,92vh)] flex flex-col', body: 'flex min-h-0 flex-1 flex-col p-0 sm:p-0', footer: 'justify-between' }">
     <template #header>
-      <div class="flex w-full flex-col gap-4">
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="text-base font-semibold text-(--ui-text-highlighted)">New alert rule</h2>
-          <UButton color="neutral" variant="ghost" size="sm" icon="i-lucide-x" aria-label="Close" @click="open = false" />
-        </div>
-        <!-- The steps: done ones carry a check, the current one is filled, later ones open as the earlier complete. -->
-        <ol class="grid grid-cols-4 gap-2" aria-label="Steps">
-          <li v-for="(item, at) in STEPS" :key="item.id" class="min-w-0">
-            <button
-              type="button"
-              class="group flex w-full min-w-0 flex-col gap-2 text-left disabled:cursor-not-allowed"
-              :disabled="!reachable(at)"
-              :aria-current="item.id === step ? 'step' : undefined"
-              @click="go(at)"
-            >
-              <span class="h-1 w-full rounded-full transition-colors" :class="at <= index ? 'bg-(--ui-primary)' : 'bg-(--ui-border-accented)'" />
-              <span class="flex min-w-0 items-center gap-2">
-                <span
-                  class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums"
-                  :class="
-                    at < index
-                      ? 'bg-(--ui-primary) text-(--ui-bg)'
-                      : at === index
-                        ? 'bg-(--ui-text-highlighted) text-(--ui-bg)'
-                        : 'text-(--ui-text-dimmed) shadow-hairline'
-                  "
-                >
-                  <Icon v-if="at < index" :icon="CheckIcon" class="size-3" />
-                  <template v-else>{{ at + 1 }}</template>
-                </span>
-                <span class="flex min-w-0 flex-col">
-                  <span class="truncate text-sm" :class="at === index ? 'font-medium text-(--ui-text-highlighted)' : 'text-(--ui-text-muted) group-enabled:group-hover:text-(--ui-text)'">{{ item.label }}</span>
-                  <span class="hidden truncate text-xs text-(--ui-text-dimmed) sm:block">{{ item.hint }}</span>
-                </span>
-              </span>
-            </button>
-          </li>
-        </ol>
-      </div>
+      <ModalSteps :title="initialDraft?.name ? `New alert rule: ${initialDraft.name}` : 'New alert rule'" :steps="STEPS" :index="index" :reachable="reachable" @go="go" @close="open = false" />
     </template>
 
     <template #body>
@@ -174,8 +153,8 @@ async function create() {
       <Button variant="ghost" size="sm" :class="index === 0 && 'invisible'" @click="go(index - 1)"><Icon :icon="ArrowLeftIcon" />Back</Button>
       <div class="flex min-w-0 items-center gap-3">
         <p v-if="problem" class="min-w-0 truncate text-sm text-(--ui-text-muted)" :title="problem">{{ problem }}</p>
-        <Button v-if="step !== 'preview'" size="sm" :disabled="!!problem" @click="go(index + 1)">Next: {{ STEPS[index + 1]?.label }}</Button>
-        <Button v-else size="sm" :loading="creating" @click="create">Create rule</Button>
+        <Button v-if="step !== 'preview'" size="sm" :variant="initialDraft ? 'secondary' : undefined" :disabled="!!problem" @click="go(index + 1)">Next: {{ STEPS[index + 1]?.label }}</Button>
+        <Button v-if="step === 'preview' || initialDraft" size="sm" :disabled="STEPS.some((item) => problems[item.id])" :loading="creating" @click="create">Create rule</Button>
       </div>
     </template>
   </UModal>

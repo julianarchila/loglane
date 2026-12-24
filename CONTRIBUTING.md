@@ -34,11 +34,15 @@ task build
 
 Each task calls the bun script of the same name, so `bun run lint` works too. `task lake-ops:test` runs the retention container's Python tests without Docker.
 
-Give the pull request a [conventional commit](https://www.conventionalcommits.org) title, such as `fix(ingest): accept empty batches`. Pull requests are squashed, and the titles become the changelog.
+Give the pull request a [conventional commit](https://www.conventionalcommits.org) title, such as `fix(ingest): accept empty batches`. Pull requests are squashed, and the titles become `CHANGELOG.md`.
 
 ## Releases
 
 Each merge to `main` updates a release pull request with the next version and changelog. Merging that pull request tags the version, publishes the GitHub release with signed copies of the packages ([how to verify them](SECURITY.md#verify-a-release)) and publishes the CLI to npm as [`loglane`](https://www.npmjs.com/package/loglane) and, with the same contents, [`@coreplane/loglane`](https://www.npmjs.com/package/@coreplane/loglane).
+
+## Changelog
+
+[loglane.dev/changelog](https://loglane.dev/changelog/) is written by hand, for the people who use Loglane. Each release is a markdown file in `apps/site/src/content/changelog`, and [the changelog skill](.agents/skills/loglane-changelog/SKILL.md) says what goes in one. `CHANGELOG.md` and the GitHub releases are generated from the pull request titles.
 
 ## Where things are
 

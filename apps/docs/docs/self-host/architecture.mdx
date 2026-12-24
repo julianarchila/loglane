@@ -32,6 +32,8 @@ The api and ingest workers reach the objects with Durable Object bindings to the
 | Events | The lake (Iceberg in R2) and Analytics Engine, each event marked with its workspace id. See [Storage and retention](/concepts/storage) |
 | Snapshot results | The `loglane-snapshots` R2 bucket |
 | Source maps of browser apps, without their source code | The `loglane-source-maps` R2 bucket |
+| Whole AI prompts and replies | The `loglane-ai-content` R2 bucket |
+| One point per AI span, with its tokens and cost | The `loglane_ai_spans` Analytics Engine dataset |
 | Settings that ingest reads on every request, and caches | KV (`loglane`) |
 
 Every query names its workspace first, in the lake and in Analytics Engine, so one workspace never reads another's events. Each object row records who created it and who last changed it.

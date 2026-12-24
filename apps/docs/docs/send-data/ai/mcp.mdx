@@ -1,0 +1,25 @@
+---
+title: "MCP servers"
+description: "See which tools your MCP server runs, how long they take and which fail."
+---
+
+[FastMCP](https://gofastmcp.com) has OpenTelemetry built in. It needs no code changes:
+
+```bash
+pip install opentelemetry-distro opentelemetry-exporter-otlp fastmcp
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="docs-mcp"
+```
+
+```bash
+opentelemetry-instrument python server.py
+```
+
+Each tool call shows under **Tools** in **Agents**. If the agent that calls it is traced too, both sides are in one trace.
+
+Any other server works if its spans follow OpenTelemetry's MCP conventions, with `mcp.method.name` on each.

@@ -18,6 +18,8 @@ export const datasets = sqliteTable(
     scrubDetectors: lenientJson("scrub_detectors").notNull(),
     // More attribute names to mask while scrubbing is on (string[]); null on rows from before it existed.
     scrubKeys: lenientJson("scrub_keys"),
+    // Whether the prompts and replies of AI spans are kept.
+    aiContent: integer("ai_content", { mode: "boolean" }).notNull().default(true),
     rules: lenientJson("rules").notNull(),
     generated: integer("generated", { mode: "boolean" }).notNull().default(false),
     // User ids: who created the row and who changed it last (the creator until someone edits it).

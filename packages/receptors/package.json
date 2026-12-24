@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.ts",
     "./processor": "./processor/index.ts",
+    "./processor/ai": "./processor/ai.ts",
     "./processor/fast-path": "./processor/fast-path.ts",
     "./processor/templates": "./processor/templates.ts",
     "./telemetry-tokens": "./telemetry-tokens.ts",

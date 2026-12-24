@@ -14,7 +14,7 @@ Create an API key (`llk_…`) on the **MCP** page, read-only or with write acces
 <Tabs>
   <Tab title="Claude Code">
     ```bash
-    claude mcp add --scope user --transport http loglane https://logs.example.com/mcp \
+    claude mcp add --scope user --transport http loglane https://console.loglane.dev/mcp \
       --header "Authorization: Bearer llk_..."
     ```
   </Tab>
@@ -23,7 +23,7 @@ Create an API key (`llk_…`) on the **MCP** page, read-only or with write acces
     {
       "mcpServers": {
         "loglane": {
-          "url": "https://logs.example.com/mcp",
+          "url": "https://console.loglane.dev/mcp",
           "headers": { "Authorization": "Bearer llk_..." }
         }
       }
@@ -38,7 +38,7 @@ Install the [skills](/agents/skills) too: they teach the agent the query model a
 
 An API key belongs to one [workspace](/concepts/workspaces), and that's the MCP session's workspace: tools fill in the `workspaceId` path parameter when the agent leaves it out, and refuse any other workspace.
 
-Connecting with a signed-in session instead of a key, pick the workspace in the URL, by id or slug: `https://logs.example.com/mcp?workspace=acme`. Without it, the agent lists your workspaces with `workspacesList` and names one (id or slug) in each call.
+Connecting with a signed-in session instead of a key, pick the workspace in the URL, by id or slug: `https://console.loglane.dev/mcp?workspace=acme`. Without it, the agent lists your workspaces with `workspacesList` and names one (id or slug) in each call.
 
 ## Choose what an agent can change
 

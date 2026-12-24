@@ -1,0 +1,52 @@
+---
+title: "AI integrations"
+description: "Send model calls, agents and tools from the SDKs, frameworks and coding agents you use."
+sidebar:
+  label: Overview
+---
+
+import { logo } from "../../../logos";
+
+Pick what you use. The examples send to loglane.dev; on your own deployment, use [your domain](/send-data#endpoints). Each page is a few lines of setup, and the results show in [Agents](/monitor/agents): conversations, cost, tokens, tools and failures.
+
+## Model providers
+
+<CardGroup cols={3}>
+  <Card title="OpenAI" href="/send-data/ai/openai" icon={logo("openai")} color="inherit" />
+  <Card title="Anthropic" href="/send-data/ai/anthropic" icon={logo("anthropic")} color="inherit" />
+  <Card title="Google Gemini" href="/send-data/ai/gemini" icon={logo("google_gemini")} color="inherit" />
+  <Card title="Amazon Bedrock" href="/send-data/ai/bedrock" icon={logo("aws_bedrock")} color="inherit" />
+  <Card title="OpenRouter" href="/send-data/ai/openrouter" icon={logo("openrouter")} color="inherit" />
+  <Card title="LiteLLM" href="/send-data/ai/litellm" icon={logo("litellm")} color="inherit" />
+</CardGroup>
+
+## Frameworks
+
+<CardGroup cols={3}>
+  <Card title="Vercel AI SDK" href="/send-data/ai/vercel-ai-sdk" icon={logo("vercel")} color="inherit" />
+  <Card title="LangChain and LangGraph" href="/send-data/ai/langchain" icon={logo("langchain")} color="inherit" />
+  <Card title="OpenAI Agents" href="/send-data/ai/openai-agents" icon={logo("openai")} color="inherit" />
+  <Card title="Pydantic AI" href="/send-data/ai/pydantic-ai" icon={logo("pydantic_ai")} color="inherit" />
+  <Card title="CrewAI" href="/send-data/ai/crewai" icon={logo("crewai")} color="inherit" />
+  <Card title="TanStack AI" href="/send-data/ai/tanstack-ai" icon={logo("tanstack")} color="inherit" />
+  <Card title="MCP servers" href="/send-data/ai/mcp" icon={logo("mcp")} color="inherit" />
+  <Card title="Eve" href="/send-data/ai/eve" icon={logo("eve")} color="inherit" />
+</CardGroup>
+
+## Coding agents and assistants
+
+<CardGroup cols={3}>
+  <Card title="Claude Code" href="/send-data/ai/claude-code" icon={logo("claude_code")} color="inherit" />
+  <Card title="Claude Platform" href="/send-data/ai/claude-platform" icon={logo("claude")} color="inherit" />
+  <Card title="Codex" href="/send-data/ai/codex" icon={logo("codex")} color="inherit" />
+  <Card title="OpenClaw" href="/send-data/ai/openclaw" icon={logo("openclaw")} color="inherit" />
+  <Card title="Hermes" href="/send-data/ai/hermes" icon={logo("hermes_agent")} color="inherit" />
+</CardGroup>
+
+## Anything else
+
+Send [OpenTelemetry](/send-data/opentelemetry) traces that follow the `gen_ai.*` conventions. Spans from OpenLLMetry, OpenInference and OpenLIT work too, and between them they cover most other models and frameworks.
+
+## Prompts and replies
+
+They're stored if your SDK sends them. To store none, turn off **AI prompts and replies** in your dataset's settings.

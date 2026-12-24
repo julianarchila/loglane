@@ -1,4 +1,5 @@
 import { defineConfig } from "blume";
+import { script } from "blume/analytics";
 import { openapi } from "blume/reference";
 
 // The Loglane docs: one quickstart that runs from a first event to a query, an alert
@@ -34,6 +35,15 @@ export default defineConfig({
       fonts: [{ name: "Instrument Sans", src: "../site/public/fonts/instrument-sans-latin-variable.woff2" }],
     },
   },
+  // The site's own Plausible script (apps/site/src/layouts/Base.astro), so docs pages count under loglane.dev.
+  // Not `plausible()`: that loads the older script.js, without this script's settings. It follows client-side navigation.
+  analytics: [
+    script({ src: "https://plausible.io/js/pa-ynOioJNVtExpgb4mN-Zk0.js", strategy: "async" }),
+    script({
+      content:
+        "window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init()",
+    }),
+  ],
   lastModified: "git",
   feedback: { comments: false },
 });

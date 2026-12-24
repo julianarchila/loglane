@@ -2,7 +2,9 @@
 import QuickOpenQueries from "~/components/library/QuickOpenQueries.vue";
 import { Button } from "~/components/ui/button";
 import { Icon } from "~/components/ui/icon";
+import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import ExploreMenu from "~/components/telemetry/ExploreMenu.vue";
+import SqlExplorer from "~/components/telemetry/SqlExplorer.vue";
 import TelemetryExplorer from "~/components/telemetry/TelemetryExplorer.vue";
 import AddToDashboardModal from "~/components/library/AddToDashboardModal.vue";
 import NameModal from "~/components/library/NameModal.vue";
@@ -10,11 +12,15 @@ import ShareModal from "~/components/snapshots/ShareModal.vue";
 import { provideShownResults } from "~/composables/useResultsSnapshot";
 import { useApi } from "~/composables/useApi";
 import { useBreadcrumbs } from "~/composables/useBreadcrumbs";
+import { useGlobalTimeframe } from "~/composables/useGlobalTimeframe";
+import { useSqlDraft } from "~/composables/telemetry/useSqlDraft";
 import { useSettings } from "~/composables/useSettings";
+import { agentsPath } from "~/utils/ai";
 import { getApiError, type SavedQuery } from "~/utils/api-types";
 import { canPinToDashboard } from "~/utils/dashboards";
-import { BookmarkIcon, ChartLineIcon, ChevronDownIcon, SaveIcon, Share08Icon } from "~/utils/icons";
+import { BookmarkIcon, ChartLineIcon, ChevronDownIcon, BotIcon, SaveIcon, Share08Icon } from "~/utils/icons";
 import { copyName, matchingSavedQuery } from "~/utils/saved-queries";
+import { type ExplorerMode, explorerMode, modeRoute } from "~/utils/telemetry/sql";
 import { decodeExplorerQuery, encodeExplorerQuery, sameExplorerQuery } from "~/utils/telemetry/query";
 const wp = useWorkspacePath();
 
@@ -27,16 +33,32 @@ const api = useApi();
 const sendDataOpen = useState("send-data-open", () => false);
 const { settings, load } = useSettings();
 
+// ---------- the builder or SQL ----------
+
+const globalTimeframe = useGlobalTimeframe();
+const { draft: sqlDraft } = useSqlDraft();
+const mode = computed<ExplorerMode>({
+  get: () => explorerMode(route.query),
+  set: (next) => {
+    if (next === mode.value) return;
+    // SQL opens on the range of the builder's query, or on the one picked last when there is none.
+    const range = route.query.q ? decodeExplorerQuery(route.query.q).range : (globalTimeframe.range.value ?? undefined);
+    void router.push({ query: modeRoute(route.query, next, { range, draft: sqlDraft.value }) as typeof route.query });
+  },
+});
+
 // A workspace that has never received an event and has no ingest token starts at the first-run page, once per page
 // load: the settings are cached from before that page made its token, so they would send the person back to it.
 const onboardingSeen = useState("onboarding-seen", () => false);
 onMounted(async () => {
   if (onboardingSeen.value) return void load();
   const current = await load();
-  if (current && current.lastIngestedAt === null && current.counts.ingestTokens === 0 && !route.query.q) await navigateTo(wp("/onboarding"));
+  if (current && current.lastIngestedAt === null && current.counts.ingestTokens === 0 && !route.query.q && mode.value !== "sql") await navigateTo(wp("/onboarding"));
 });
 
 const current = computed(() => decodeExplorerQuery(route.query.q));
+// A query about AI spans has a page in Agents that says the same in fewer clicks.
+const agents = computed(() => agentsPath(current.value));
 const pinnable = computed(() => canPinToDashboard(current.value));
 
 // ---------- the saved queries, for the menu and to recognise the one the page is on ----------
@@ -83,9 +105,9 @@ watch(
 // A page that holds exactly a saved query is on that query, however it got here. Marking it in the URL
 // keeps it as the page's query once a field is changed, so Save updates it.
 watch(
-  [current, library, savedId],
+  [current, library, savedId, mode],
   () => {
-    if (savedId.value || !library.value) return;
+    if (savedId.value || !library.value || mode.value === "sql") return;
     const match = matchingSavedQuery(library.value, current.value);
     if (match) void router.replace({ query: { ...route.query, saved: match.id } });
   },
@@ -183,6 +205,15 @@ const saveAsName = computed(() =>
 // Share opens one window: the query's link, and the results frozen behind a link of their own.
 const shownResults = provideShownResults();
 const shareOpen = ref(false);
+// A snapshot freezes the builder's results. For SQL, Share copies the page's link, which runs the query again.
+async function share() {
+  if (mode.value !== "sql") {
+    shareOpen.value = true;
+    return;
+  }
+  await navigator.clipboard.writeText(window.location.href);
+  toast.add({ title: "Link copied" });
+}
 
 const title = computed(() => saved.value?.name ?? "Explorer");
 const description = computed(() => saved.value?.description ?? undefined);
@@ -194,38 +225,45 @@ useBreadcrumbs(() => (saved.value ? [{ label: "Queries", icon: BookmarkIcon, to:
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
-    <TelemetryExplorer :max-days="settings?.maxQueryDays" field-actions @send-data="sendDataOpen = true">
-      <template #header>
-        <PageHeader :title="title" :description="description">
-          <template v-if="modified" #meta>
-            <span class="inline-flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-(--ui-warning)" />Changed since it was saved</span>
-          </template>
-          <template v-else-if="saved" #meta>
-            <span v-if="saved" class="inline-flex items-center gap-1">
-              Saved <Timestamp :date="saved.updatedAt" format="relative" action="Saved" /> by
-              <PersonName :user-id="saved.lastEditedBy ?? saved.createdBy" :avatar="false" />
-            </span>
-          </template>
-          <template #actions>
-            <ExploreMenu
-              :active="saved"
-              :modified="modified"
-              :busy="busy"
-              :pinnable="pinnable"
-              @save="save"
-              @save-as="saveAsOpen = true"
-              @rename="renameOpen = true"
-              @discard="discard"
-              @add-to-dashboard="addOpen = true"
-              @send-data="sendDataOpen = true"
-            />
-          </template>
-        </PageHeader>
-        <!-- Share sits in the top bar beside the breadcrumb: the link is to the page as a whole. -->
-        <Teleport to="#breadcrumb-actions" defer>
-          <Button variant="ghost" size="sm" @click="shareOpen = true"><Icon :icon="Share08Icon" />Share</Button>
-        </Teleport>
+    <PageHeader :title="title" :description="description">
+      <template v-if="modified" #meta>
+        <span class="inline-flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-(--ui-warning)" />Changed since it was saved</span>
       </template>
+      <template v-else-if="saved" #meta>
+        <span v-if="saved" class="inline-flex items-center gap-1">
+          Saved <Timestamp :date="saved.updatedAt" format="relative" action="Saved" /> by
+          <PersonName :user-id="saved.lastEditedBy ?? saved.createdBy" :avatar="false" />
+        </span>
+      </template>
+      <template #actions>
+        <Button v-if="agents && mode === 'builder'" variant="ghost" size="sm" :to="wp(agents)"><Icon :icon="BotIcon" />Open in Agents</Button>
+        <ExploreMenu
+          v-if="mode === 'builder'"
+          :active="saved"
+          :modified="modified"
+          :busy="busy"
+          :pinnable="pinnable"
+          @save="save"
+          @save-as="saveAsOpen = true"
+          @rename="renameOpen = true"
+          @discard="discard"
+          @add-to-dashboard="addOpen = true"
+          @send-data="sendDataOpen = true"
+        />
+      </template>
+    </PageHeader>
+    <!-- Share sits in the top bar beside the breadcrumb: the link is to the page as a whole. -->
+    <Teleport to="#breadcrumb-actions" defer>
+      <Tabs v-model="mode">
+        <TabsList aria-label="How to write the query">
+          <TabsTrigger value="builder">Builder</TabsTrigger>
+          <TabsTrigger value="sql">SQL</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <Button variant="ghost" size="sm" @click="share"><Icon :icon="Share08Icon" />Share</Button>
+    </Teleport>
+    <SqlExplorer v-if="mode === 'sql'" :max-days="settings?.maxQueryDays" />
+    <TelemetryExplorer v-else :max-days="settings?.maxQueryDays" field-actions @send-data="sendDataOpen = true">
       <template #builder-title>
         <QuickOpenQueries :queries="library" :failed="libraryFailed" :active="saved" @open="openQuery" @retry="loadLibrary" />
       </template>

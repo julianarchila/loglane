@@ -7,3 +7,4 @@ export * from "./shares";
 export * from "./markers";
 export * from "./mcp-clients";
 export * from "./snapshots";
+export * from "./ai";

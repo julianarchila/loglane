@@ -58,6 +58,15 @@ GOOGLE_CLIENT_SECRET=...
 
 Querying needs a real Basin SQL and Analytics Engine. To query a deployed lake, set `CLOUDFLARE_ACCOUNT_ID`, `BASIN_SQL_TOKEN` and `ANALYTICS_ENGINE_API_TOKEN` in `apps/api/.dev.vars`.
 
+## Test SQL isolation
+
+The unit tests check the SQL that [the SQL endpoint](/query/sql) builds. This one runs it on a real lake, and checks that two workspaces see only their own events. It needs a lake where two workspaces have events from the last seven days, only reads, and is skipped by `bun run test`. Run it after changing `apps/api/src/engine/user-sql.ts`:
+
+```bash
+cd apps/api
+CLOUDFLARE_ACCOUNT_ID=... BASIN_SQL_TOKEN=... LAKE_BUCKET=... bun run test:lake
+```
+
 ## Docs
 
 These docs are in `apps/docs`, built with [Blume](https://useblume.dev):

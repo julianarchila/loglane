@@ -49,7 +49,7 @@ To set up only the agent's access to Loglane, without instrumenting anything:
     ```bash
     claude plugin marketplace add coreplanelabs/loglane
     claude plugin install loglane@loglane
-    claude mcp add --scope user --transport http loglane https://logs.example.com/mcp \
+    claude mcp add --scope user --transport http loglane https://console.loglane.dev/mcp \
       --header "Authorization: Bearer llk_..."
     ```
   </Tab>
@@ -64,7 +64,7 @@ To set up only the agent's access to Loglane, without instrumenting anything:
     {
       "mcpServers": {
         "loglane": {
-          "url": "https://logs.example.com/mcp",
+          "url": "https://console.loglane.dev/mcp",
           "headers": { "Authorization": "Bearer llk_..." }
         }
       }

@@ -3,12 +3,13 @@ import { Icon } from "~/components/ui/icon";
 import { useChartPalette } from "~/composables/useChartPalette";
 import { ArrowRightIcon } from "~/utils/icons";
 import { cardSketch, HEATMAP_COLUMNS as COLUMNS, HEATMAP_ROWS as ROWS, suggestionSeed } from "~/utils/telemetry/card-sketch";
+import type { SqlSuggestion } from "~/utils/telemetry/sql";
 import type { SuggestedQuery } from "~/utils/telemetry/suggested-queries";
 
 // One suggested query: a small drawing of what its result looks like (one colour and grey, like a dashboard's
 // tiles), its name in a few words, and what it shows. Clicking it runs it. The drawing is seeded with the query's
 // hash, so each card has its own and keeps it on every visit.
-const props = defineProps<{ suggestion: Pick<SuggestedQuery, "title" | "description" | "sketch" | "query"> }>();
+const props = defineProps<{ suggestion: SuggestedQuery | SqlSuggestion }>();
 const emit = defineEmits<{ select: [] }>();
 
 const { color } = useChartPalette();

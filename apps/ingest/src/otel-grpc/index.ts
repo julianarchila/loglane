@@ -108,7 +108,7 @@ async function handleRequest(
   }
 
   if (rejected.count) metrics.dropped(token.id, dataset.slug, rejected.count);
-  const fastPath = new TelemetryFastPath(env.TELEMETRY_EVENTS);
+  const fastPath = TelemetryFastPath.of(env);
   const { failedEvents } = await ingestBatches(events, async (batch) => {
     const refused = await ingestOtel(env, metrics, fastPath, { dataset, workspaceId: token.workspaceId, tokenId: token.id, events: batch, source: `otel/${handler.kind}` });
     rejected.count += refused;

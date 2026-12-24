@@ -175,12 +175,24 @@ export function registerDatasetsRoutes(app: OpenAPIHono<RouteEnv>, { authorize }
       const input = c.req.valid("json");
       // A draft rule's `enabled` decides, not a disabledAt carried over from the saved rule.
       let settings = input.settings
-        ? { ...input.settings, scrubKeys: input.settings.scrubKeys ?? [], rules: sanitizeRules(input.settings.rules.map(({ disabledAt: _disabledAt, ...rule }) => rule)) }
+        ? {
+            ...input.settings,
+            scrubKeys: input.settings.scrubKeys ?? [],
+            aiContent: input.settings.aiContent ?? true,
+            rules: sanitizeRules(input.settings.rules.map(({ disabledAt: _disabledAt, ...rule }) => rule)),
+          }
         : null;
       if (!settings) {
         const dataset = await workspaceStub(c).datasets.getDataset(slug);
         if (!dataset) throw new Exception(`No dataset ${slug}.`, 404);
-        settings = { enabled: dataset.enabled, scrub: dataset.scrub, scrubDetectors: dataset.scrubDetectors, scrubKeys: dataset.scrubKeys, rules: dataset.rules };
+        settings = {
+          enabled: dataset.enabled,
+          scrub: dataset.scrub,
+          scrubDetectors: dataset.scrubDetectors,
+          scrubKeys: dataset.scrubKeys,
+          aiContent: dataset.aiContent,
+          rules: dataset.rules,
+        };
       }
       const problems = ruleProblems(settings.rules);
       if (problems.length) throw new Exception(problems[0] as string, 400, { code: "invalid_rules", problems });

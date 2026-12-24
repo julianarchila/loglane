@@ -12,6 +12,7 @@
       "!packages/logos/vue",
       "!.claude-plugin/plugin.json",
       "!CHANGELOG.md",
+      "!apps/site/src/content",
       "!**/wrangler.jsonc"
     ]
   },

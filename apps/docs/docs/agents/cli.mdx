@@ -17,7 +17,7 @@ To run it once without installing it, use `bunx loglane` or `npx loglane`. `@cor
 ## Log in
 
 ```bash
-loglane login --url https://logs.example.com
+loglane login --url https://console.loglane.dev
 loglane whoami
 ```
 
@@ -30,8 +30,8 @@ Without a browser, pass a key from **Settings → API keys**: `loglane login --a
 An API key belongs to one [workspace](/concepts/workspaces) and reaches only that one, so to work in two workspaces, log in to each with its own profile:
 
 ```bash
-loglane login --profile acme --url https://logs.example.com
-loglane login --profile side-project --url https://logs.example.com
+loglane login --profile acme --url https://console.loglane.dev
+loglane login --profile side-project --url https://console.loglane.dev
 loglane events --profile side-project --last 15m
 loglane workspaces      # the key's workspace
 ```
@@ -58,6 +58,7 @@ loglane query --calc count --group-by '$metadata.service' --last 24h
 loglane events --service api --level error --last 30m
 loglane search "connection refused" --last 6h
 loglane traces get <traceId>
+loglane sql "SELECT service, COUNT(*) AS n FROM events GROUP BY service" --last 1h
 loglane services list --last 1h
 loglane queries run <id> --last 7d
 loglane alerts incidents list --status open
@@ -69,7 +70,7 @@ loglane issues list --status open --sort count
 No login needed: set the URL and key in the environment. Add `LOGLANE_WORKSPACE` to skip asking the key for its workspace.
 
 ```bash
-LOGLANE_URL=https://logs.example.com LOGLANE_API_KEY=llk_... \
+LOGLANE_URL=https://console.loglane.dev LOGLANE_API_KEY=llk_... \
   loglane markers create --name "deploy $GITHUB_SHA" --type deployment --service api
 ```
 

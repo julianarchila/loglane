@@ -6,6 +6,8 @@ import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { AlertCircleIcon } from "~/utils/icons";
 import RequestLogs from "../RequestLogs.vue";
 import SpanLogo from "./SpanLogo.vue";
+import AiSpanTab from "~/components/ai/AiSpanTab.vue";
+import { useReadOnly } from "~/composables/useReadOnly";
 import JsonObject from "~/components/JsonObject.vue";
 import { eventDocument, formatDuration } from "~/utils/telemetry/results";
 import type { WaterfallSpan } from "~/utils/telemetry/trace-waterfall";
@@ -14,11 +16,16 @@ import type { WaterfallSpan } from "~/utils/telemetry/trace-waterfall";
 // the header of the span panel.
 const props = defineProps<{ span: WaterfallSpan; showTitle?: boolean; titleOnly?: boolean }>();
 
-const tab = ref<"attributes" | "logs">("attributes");
+// A model call, an agent or a tool: ingest marked it. A public snapshot has no session to read its messages with.
+const readOnly = useReadOnly();
+const aiTrace = computed(() => (!readOnly && eventDocument(props.span.event)["$ai.kind"] ? (props.span.event.$metadata.traceId ?? null) : null));
+type Tab = "messages" | "attributes" | "logs";
+const first = (): Tab => (aiTrace.value ? "messages" : "attributes");
+const tab = ref<Tab>(first());
 watch(
   () => props.span.id,
   () => {
-    tab.value = "attributes";
+    tab.value = first();
   },
 );
 </script>
@@ -58,13 +65,15 @@ watch(
       <Icon :icon="AlertCircleIcon" class="mt-px size-3.5 shrink-0" />
       <span class="whitespace-pre-wrap break-all font-mono">{{ span.error }}</span>
     </div>
-    <Tabs :model-value="tab" @update:model-value="(value) => (tab = value === 'logs' ? 'logs' : 'attributes')">
+    <Tabs :model-value="tab" @update:model-value="(value) => (tab = value as Tab)">
       <TabsList>
+        <TabsTrigger v-if="aiTrace" value="messages">Messages</TabsTrigger>
         <TabsTrigger value="attributes">Attributes</TabsTrigger>
         <TabsTrigger value="logs">Logs ({{ span.logs.length }})</TabsTrigger>
       </TabsList>
     </Tabs>
-    <JsonObject v-if="tab === 'attributes'" :data="eventDocument(span.event)" />
+    <AiSpanTab v-if="tab === 'messages' && aiTrace" :trace-id="aiTrace" :span-id="span.id" />
+    <JsonObject v-else-if="tab === 'attributes'" :data="eventDocument(span.event)" />
     <!-- The same logs table as a request's details: a row per log, opened to the whole event. -->
     <RequestLogs v-else-if="span.logs.length" :events="span.logs" />
     <p v-else class="text-(--ui-text-muted)">This span has no logs.</p>

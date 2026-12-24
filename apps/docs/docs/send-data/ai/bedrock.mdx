@@ -1,0 +1,45 @@
+---
+title: "Amazon Bedrock"
+description: "Send every Bedrock call to Loglane, with its cost, tokens, prompt and reply."
+---
+
+[OpenLLMetry](https://github.com/traceloop/openllmetry) traces the Bedrock SDK you already use.
+
+<Tabs syncKey="language">
+  <Tab title="Python">
+    No code changes: install it, set four variables, and start your app with `opentelemetry-instrument`.
+
+    ```bash
+    pip install opentelemetry-distro opentelemetry-exporter-otlp opentelemetry-instrumentation-bedrock
+    ```
+
+    ```bash
+    export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+    export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+    export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+    export OTEL_SERVICE_NAME="support-agent"
+    ```
+
+    ```bash
+    opentelemetry-instrument python app.py
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```bash
+    npm install @traceloop/node-server-sdk
+    export TRACELOOP_BASE_URL="https://otel.loglane.dev"
+    export TRACELOOP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+    ```
+
+    Start it before your first call:
+
+    ```javascript
+    import * as traceloop from "@traceloop/node-server-sdk";
+    import * as bedrock from "@aws-sdk/client-bedrock-runtime";
+
+    traceloop.initialize({ appName: "support-agent", instrumentModules: { bedrock } });
+    ```
+  </Tab>
+</Tabs>
+
+Prompts and replies are sent by default. To leave them out, set `TRACELOOP_TRACE_CONTENT=false`.

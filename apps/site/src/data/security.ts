@@ -130,7 +130,7 @@ export const SECURITY_PAGE = {
   faqs: [
     {
       q: "Does self-hosted Loglane send anything to Polylane?",
-      a: "Only an anonymous install count. When you install or deploy, the installer sends a random id, the command, whether it finished and Loglane's version. Set LOGLANE_TELEMETRY=0 to turn it off. Your events, rules and keys stay in your Cloudflare account.",
+      a: "Only an anonymous install count. When you install or deploy, the installer sends a random id, the command, whether it started, finished or stopped (and at which step), and Loglane's version. Set LOGLANE_TELEMETRY=0 to turn it off. Your events, rules and keys stay in your Cloudflare account.",
     },
     {
       q: "Is Loglane SOC 2 compliant?",

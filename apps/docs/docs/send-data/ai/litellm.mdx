@@ -1,0 +1,35 @@
+---
+title: "LiteLLM"
+description: "Send every call through the LiteLLM proxy or SDK to Loglane."
+---
+
+LiteLLM has an OpenTelemetry callback.
+
+```bash
+pip install opentelemetry-api opentelemetry-sdk opentelemetry-exporter-otlp
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="litellm"
+```
+
+<Tabs>
+  <Tab title="Proxy">
+    ```yaml config.yaml
+    litellm_settings:
+      callbacks: ["otel"]
+    ```
+  </Tab>
+  <Tab title="Python SDK">
+    ```python
+    import litellm
+
+    litellm.callbacks = ["otel"]
+    ```
+  </Tab>
+</Tabs>
+
+The cost is the one LiteLLM works out, with your own prices and discounts. To leave prompts and replies out, set `turn_off_message_logging: true` under `litellm_settings`.

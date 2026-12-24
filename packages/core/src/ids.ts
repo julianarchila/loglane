@@ -73,6 +73,7 @@ export const resourcePrefixes = {
   heartbeat: { prefix: "hb", category: "heartbeats", len: 24, example: "19b0c4e5a1f2h8t2efn8csrh" },
   endpoint: { prefix: "ep", category: "endpoints", len: 24, example: "19b0c4e5a1f2h8t2efn8csrh" },
   marker: { prefix: "mrk", category: "markers", len: 24, example: "19b0c4e5a1f2h8t2efn8csrh" },
+  ai_score: { prefix: "scr", category: "ai_scores", len: 24, example: "19b0c4e5a1f2h8t2efn8csrh" },
   mcp_client: { prefix: "mcpc", category: "mcp_clients", len: 24, example: "19b0c4e5a1f2h8t2efn8csrh" },
   workspace: { prefix: "ws", category: "workspaces", len: 32, example: "19b0c4e5a1f2h8t2efn8csrhq2k4m7xz" },
   invite: { prefix: "inv", category: "invites", len: 24, example: "19b0c4e5a1f2h8t2efn8csrh" },

@@ -17,6 +17,12 @@ Each event's fixed fields (service, level, message, error, span name, path, stat
 
 Charts, counts, percentiles, the services pages and alert checks run on the fast path, in milliseconds.
 
+A sample can leave out a rare event altogether. When a chart, count or alert check rests on fewer than 100 sampled points, Loglane reads it from the lake instead, so the count matches the events listed. The lake receives events a few minutes later, so until then the sampled answer is used.
+
+## AI spans
+
+The spans behind [Agents](/monitor/agents) also go to an Analytics Engine dataset of their own, and their full prompts and replies to an R2 bucket.
+
 ## Retention
 
 Every day at 04:17 UTC, a container deletes everything ingested before the retention cutoff: 30 days by default. The period is the deployment's, the same for every workspace. Whole Parquet files are dropped and nothing is rewritten. Each run is listed in **Settings → General**.

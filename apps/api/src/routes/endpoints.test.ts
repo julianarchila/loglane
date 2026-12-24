@@ -163,3 +163,26 @@ test("changing what is asked starts over; disabling resolves its incident and st
   expect((await send(`/endpoints/${id}`)).status).toBe(404);
   expect(namespace.objects.get(`${ada.workspace.id}:${id}`)?.timing).toBeNull();
 });
+
+test("conditions joined with or need only one to hold, and switching back starts the check over", async () => {
+  const { send, site, create, get } = await setup();
+  const url = "https://api.example.com/";
+  const conditions = ["[STATUS] == 200", "[BODY].status == UP"];
+  const endpoint = (await create({ name: "API", url, conditions, conditionCombination: "or" })) as Endpoint & { conditionCombination: string };
+  expect(endpoint.conditionCombination).toBe("or");
+  expect(((await (await send(`/endpoints/${endpoint.id}/check`, "POST")).json()) as Endpoint).status).toBe("up");
+  site.answer = async () => Response.json({ status: "DOWN" }, { status: 200 });
+  expect(((await (await send(`/endpoints/${endpoint.id}/check`, "POST")).json()) as Endpoint).status).toBe("up");
+  site.answer = async () => Response.json({ status: "DOWN" }, { status: 500 });
+  expect(await (await send("/endpoints/test", "POST", { url, conditions, conditionCombination: "or" })).json()).toMatchObject({ ok: false });
+  expect((await send(`/endpoints/${endpoint.id}`, "PATCH", { version: 1, conditionCombination: "and" })).status).toBe(200);
+  expect((await get(endpoint.id)).endpoint).toMatchObject({ status: "pending", conditions, conditionCombination: "and" });
+  expect((await send("/endpoints", "POST", { name: "x", url, conditionCombination: "xor" })).status).toBe(400);
+});
+
+test("without a combination every condition must hold", async () => {
+  const { send, create } = await setup();
+  const endpoint = await create({ name: "API", url: "https://api.example.com/", conditions: ["[STATUS] == 200", "[BODY].status == ok"] });
+  expect(endpoint).toMatchObject({ conditionCombination: "and" });
+  expect(((await (await send(`/endpoints/${endpoint.id}/check`, "POST")).json()) as Endpoint).status).toBe("down");
+});

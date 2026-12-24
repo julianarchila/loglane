@@ -47,6 +47,10 @@ const settings = {
   scrub: z.boolean().optional(),
   scrubDetectors: z.array(z.enum(SCRUB_DETECTORS)).optional(),
   scrubKeys: zScrubKeys.optional(),
+  aiContent: z
+    .boolean()
+    .optional()
+    .openapi({ description: "Keep the prompts and replies of AI spans (on by default). false removes them before anything is stored; tokens and cost stay." }),
   rules: z.array(zDatasetRule).max(MAX_RULES).optional(),
 };
 
@@ -60,6 +64,7 @@ export const zDataset = z
     scrub: z.boolean(),
     scrubDetectors: z.array(z.enum(SCRUB_DETECTORS)),
     scrubKeys: z.array(z.string()),
+    aiContent: z.boolean(),
     rules: z.array(zDatasetRule),
     generated: z.boolean(),
     createdBy: z.string().nullable(),
@@ -83,6 +88,7 @@ export const zTestDataset = z
         scrub: z.boolean(),
         scrubDetectors: z.array(z.enum(SCRUB_DETECTORS)),
         scrubKeys: zScrubKeys.optional(),
+        aiContent: z.boolean().optional(),
         rules: z.array(zDatasetRule).max(MAX_RULES),
       })
       .optional(),

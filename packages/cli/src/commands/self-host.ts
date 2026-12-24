@@ -2,7 +2,8 @@
 import * as p from "@clack/prompts";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Command } from "../command";
 import {
@@ -20,7 +21,7 @@ import {
   writeWranglerConfigs,
 } from "../config";
 import pkg from "../../package.json";
-import { REPORT_NOTICE, reportInstall, reportsInstalls } from "../install-report";
+import { continuedInstallId, INSTALL_ID_ENV, type InstallStep, REPORT_NOTICE, reportInstall, reportsInstalls } from "../install-report";
 import { Wrangler } from "../wrangler";
 
 const REPO_URL = process.env.LOGLANE_REPO ?? "https://github.com/coreplanelabs/loglane.git";
@@ -51,31 +52,88 @@ export function installTarget(cwd: string): { path: string; state: "missing" | "
 // `bunx loglane install` in any folder: gets the repository, then hands over to the checkout's own installer.
 // The published CLI can be older than the code it would deploy, so it doesn't provision anything itself.
 async function installFromAnywhere(): Promise<void> {
+  const target = installTarget(process.cwd());
+  let installId: string | undefined;
+  await counted("install", { existing: target.state === "checkout" ? loadConfig(target.path) : null, handsOver: true }, async (id) => {
+    installId = id;
+    await download(target);
+  });
+  // The checkout's installer goes on with the same id, and reports how the install ends.
+  const env = { ...process.env, ...(installId ? { [INSTALL_ID_ENV]: installId } : {}) };
+  // Ctrl-C is that installer's to handle: this one waits for it to report and exit.
+  const wait = () => {};
+  process.on("SIGINT", wait);
+  const installer = spawnSync("bun", ["run", "loglane", "install"], { cwd: target.path, stdio: "inherit", env });
+  process.off("SIGINT", wait);
+  if (installer.status !== 0) process.exit(installer.status ?? 1);
+}
+
+async function download({ path, state }: ReturnType<typeof installTarget>): Promise<void> {
+  at("requirements");
   for (const [command, url] of [
     ["git", "https://git-scm.com"],
     ["bun", "https://bun.sh"],
   ] as const) {
     if (spawnSync(command, ["--version"], { stdio: "ignore" }).status !== 0) bail(`Loglane needs ${command} (${url}). Install it and run this again.`);
   }
-  const { path, state } = installTarget(process.cwd());
+  at("download");
   if (state === "taken") bail(`${path} exists and is not a Loglane checkout. Run this from another folder.`);
   if (state === "missing") {
-    if (!value(await p.confirm({ message: "Download Loglane into ./loglane?" }))) bail("Nothing was installed.");
-    if (!sh("git", ["clone", "--depth", "1", REPO_URL, path], process.cwd())) bail("git clone failed.");
+    if (!value(await p.confirm({ message: "Download Loglane into ./loglane?" }))) cancel("Nothing was installed.");
+    const cloned = sh("git", ["clone", "--depth", "1", REPO_URL, path], process.cwd());
+    await stopIfInterrupted();
+    if (!cloned) bail("git clone failed.");
   } else {
     p.log.info(`Using the checkout in ${path}`);
   }
-  if (!sh("bun", ["install"], path)) bail("bun install failed.");
-  const installer = spawnSync("bun", ["run", "loglane", "install"], { cwd: path, stdio: "inherit" });
-  if (installer.status !== 0) process.exit(installer.status ?? 1);
+  at("dependencies");
+  const installed = sh("bun", ["install"], path);
+  await stopIfInterrupted();
+  if (!installed) bail("bun install failed.");
 }
 
 // ---------- helpers ----------
 
+// Ends the command with a message that is already on the screen. Thrown rather than exiting on the spot, so that the
+// report is sent first; `guarded` exits.
+class Stopped extends Error {
+  constructor(
+    message: string,
+    readonly outcome: "failed" | "cancelled",
+  ) {
+    super(message);
+  }
+}
+
 function bail(message: string): never {
   p.cancel(message);
-  process.exit(1);
-  throw new Error(message);
+  throw new Stopped(message, "failed");
+}
+
+/** The person chose to stop. */
+function cancel(message: string): never {
+  p.cancel(message);
+  throw new Stopped(message, "cancelled");
+}
+
+// Where the command is, for the report.
+let reached: InstallStep | undefined;
+function at(step: InstallStep) {
+  reached = step;
+}
+
+// Ctrl-C between prompts. The programs it runs are run synchronously, so the signal is only seen once the event loop turns.
+let interrupted = false;
+const onInterrupt = () => {
+  interrupted = true;
+};
+async function wasInterrupted() {
+  // The first turn can end without looking for signals. The second always looks.
+  for (let turn = 0; turn < 2; turn++) await new Promise((resolve) => setImmediate(resolve));
+  return interrupted;
+}
+async function stopIfInterrupted() {
+  if (await wasInterrupted()) cancel("Cancelled.");
 }
 
 function fail(message: string): never {
@@ -83,7 +141,7 @@ function fail(message: string): never {
 }
 
 function value<T>(answer: T): Exclude<T, symbol> {
-  if (p.isCancel(answer)) bail("Cancelled.");
+  if (p.isCancel(answer)) cancel("Cancelled.");
   return answer as Exclude<T, symbol>;
 }
 
@@ -92,10 +150,12 @@ async function step<T>(label: string, fn: () => T | Promise<T>): Promise<T> {
   s.start(label);
   try {
     const result = await fn();
+    await stopIfInterrupted();
     s.stop(`${label} ✓`);
     return result;
   } catch (error) {
     s.stop(`${label} ✗`);
+    if (!(error instanceof Stopped)) await stopIfInterrupted();
     throw error;
   }
 }
@@ -133,6 +193,7 @@ async function chooseAccount(wrangler: Wrangler): Promise<string> {
   if (!who.ok || /not authenticated/i.test(who.stdout + who.stderr)) {
     p.log.step("Logging in to Cloudflare with wrangler…");
     wrangler.run(["login"], { inherit: true });
+    await stopIfInterrupted();
   }
   let accounts: WhoamiAccount[] = [];
   try {
@@ -168,17 +229,40 @@ function streamId(wrangler: Wrangler): string {
   return stream.id;
 }
 
-// Shared query results and source maps each have their own bucket. `deploy` ensures them too, for installs made before they existed.
+// Shared query results, source maps and AI prompts each have their own bucket. `deploy` ensures them too, for installs made before they existed.
 async function ensureBuckets(wrangler: Wrangler) {
-  for (const name of [NAMES.snapshotsBucket, NAMES.sourceMapsBucket]) await step(`R2 bucket ${name}`, () => wrangler.ensure(["r2", "bucket", "create", name]));
+  at("r2");
+  for (const name of [NAMES.snapshotsBucket, NAMES.sourceMapsBucket, NAMES.aiContentBucket])
+    await step(`R2 bucket ${name}`, () => wrangler.ensure(["r2", "bucket", "create", name]));
+}
+
+// AI prompts and replies go when the events they belong to do: after the retention period, or never when the deployment
+// has no container to enforce it. R2 expires them itself.
+export function aiContentLifecycle(config: Pick<LoglaneConfig, "retentionContainer" | "retentionDays">) {
+  const age = { condition: { type: "Age", maxAge: config.retentionDays * 24 * 60 * 60 } };
+  return { rules: config.retentionContainer ? [{ id: "loglane-retention", enabled: true, conditions: { prefix: "" }, deleteObjectsTransition: age }] : [] };
+}
+
+async function expireAiContent(wrangler: Wrangler, config: LoglaneConfig) {
+  at("r2");
+  const dir = mkdtempSync(join(tmpdir(), "loglane-lifecycle-"));
+  const file = join(dir, "lifecycle.json");
+  try {
+    writeFileSync(file, JSON.stringify(aiContentLifecycle(config)));
+    await step(`Retention of ${NAMES.aiContentBucket}`, () => wrangler.run(["r2", "bucket", "lifecycle", "set", NAMES.aiContentBucket, "--file", file, "--force"]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // What workspaces added: the DO index D1, the alerts queue and the internal events queue. `deploy` ensures them too, for installs made before.
 async function ensureWorkspaceResources(wrangler: Wrangler): Promise<{ doIndex: string }> {
+  at("d1");
   const doIndex = await step(`D1 database ${NAMES.doIndex}`, () => {
     wrangler.ensure(["d1", "create", NAMES.doIndex]);
     return d1Id(wrangler, NAMES.doIndex);
   });
+  at("queues");
   await step(`Queue ${NAMES.alertsQueue}`, () => wrangler.ensure(["queues", "create", NAMES.alertsQueue]));
   await step(`Queue ${NAMES.internalEventsQueue}`, () => wrangler.ensure(["queues", "create", NAMES.internalEventsQueue]));
   return { doIndex };
@@ -206,7 +290,7 @@ async function recreateLakeIngest(wrangler: Wrangler) {
       message: `The stream ${NAMES.stream} predates workspaces (no workspaceId). Delete and recreate the pipeline, sink and stream? Events already in the lake stay, but belong to no workspace.`,
     }),
   );
-  if (!go) bail("Ingest can't write to the old stream. Run loglane install again when you're ready to recreate it.");
+  if (!go) cancel("Ingest can't write to the old stream. Run loglane install again when you're ready to recreate it.");
   await step("Delete the old pipeline, sink and stream", () => {
     wrangler.run(["basin", "pipelines", "delete", NAMES.pipeline, "--force"], { allowFailure: true });
     wrangler.run(["basin", "pipelines", "sinks", "delete", NAMES.sink, "--force"], { allowFailure: true });
@@ -216,17 +300,21 @@ async function recreateLakeIngest(wrangler: Wrangler) {
 
 async function provision(root: string, wrangler: Wrangler, runtimeToken: string) {
   const schemaFile = join(root, "packages", "cli", "schemas", "telemetry.json");
+  at("d1");
   const d1 = await step(`D1 database ${NAMES.d1}`, () => {
     wrangler.ensure(["d1", "create", NAMES.d1]);
     return d1Id(wrangler, NAMES.d1);
   });
   const { doIndex } = await ensureWorkspaceResources(wrangler);
+  at("kv");
   const kv = await step(`KV namespace ${NAMES.kv}`, () => {
     wrangler.ensure(["kv", "namespace", "create", NAMES.kv]);
     return kvId(wrangler);
   });
+  at("r2");
   await step(`R2 bucket ${NAMES.bucket} with Basin Catalog`, () => {
     wrangler.ensure(["r2", "bucket", "create", NAMES.bucket]);
+    at("catalog");
     wrangler.ensure(["basin", "catalog", "enable", NAMES.bucket]);
   });
   await ensureBuckets(wrangler);
@@ -236,6 +324,7 @@ async function provision(root: string, wrangler: Wrangler, runtimeToken: string)
       const created = wrangler.ensure(["basin", "pipelines", "streams", "create", NAMES.stream, "--schema-file", schemaFile, "--http-enabled=false"]) === "created";
       return { id: streamId(wrangler), created };
     });
+  at("pipelines");
   let made = await createStream();
   if (!made.created && streamPredatesWorkspaces(wrangler, made.id)) {
     await recreateLakeIngest(wrangler);
@@ -270,6 +359,7 @@ async function provision(root: string, wrangler: Wrangler, runtimeToken: string)
   await step(`Basin Pipelines pipeline ${NAMES.pipeline}`, () => {
     wrangler.ensure(["basin", "pipelines", "create", NAMES.pipeline, "--sql", pipelineSql()]);
   });
+  at("catalog");
   await step("Basin Catalog compaction and snapshot expiration", () => {
     wrangler.run(["basin", "catalog", "compaction", "enable", NAMES.bucket, "--token", runtimeToken], { allowFailure: true });
     wrangler.run(["basin", "catalog", "snapshot-expiration", "enable", NAMES.bucket, "--older-than-days", "7", "--retain-last", "1", "--token", runtimeToken], {
@@ -305,6 +395,7 @@ function deployApps(root: string, wrangler: Wrangler, config: LoglaneConfig, opt
   writeWranglerConfigs(root, config);
   return (async () => {
     const api = join(root, APPS.api.dir);
+    at("migrations");
     await step("D1 migrations (core)", () => wrangler.run(["d1", "migrations", "apply", NAMES.d1, "--remote", "-c", "wrangler.generated.jsonc"], { cwd: api, input: "y\n" }));
     await step("D1 migrations (DO index)", () =>
       wrangler.run(["d1", "migrations", "apply", NAMES.doIndex, "--remote", "-c", "wrangler.generated.jsonc"], { cwd: api, input: "y\n" }),
@@ -312,7 +403,11 @@ function deployApps(root: string, wrangler: Wrangler, config: LoglaneConfig, opt
     for (const app of apps) {
       const { dir, worker } = APPS[app];
       const cwd = join(root, dir);
-      if (app === "web") await step("Build web", () => sh("bun", ["run", "build"], cwd) || fail("The web build failed."));
+      if (app === "web") {
+        at("build");
+        await step("Build web", () => sh("bun", ["run", "build"], cwd) || fail("The web build failed."));
+      }
+      at("deploy");
       await step(`Deploy ${worker}`, () => {
         const args = ["deploy", "-c", "wrangler.generated.jsonc"];
         const secrets = options.secrets?.[app];
@@ -347,22 +442,45 @@ export function agentInstructions(appHost: string): string {
   ].join("\n");
 }
 
-// Runs an install or a deploy, then reports that it finished or failed (install-report.ts says what is sent). One that
-// is cancelled is not reported. Without reports there is no id, and none is saved.
-async function counted(command: "install" | "deploy", run: (installId: string | undefined) => Promise<void>) {
-  p.intro(`Loglane ${command}`);
-  const root = findRepoRoot(process.cwd());
-  const existing = root ? loadConfig(root) : null;
-  if (!reportsInstalls(process.env, existing)) return run(undefined);
-  p.log.info(REPORT_NOTICE);
-  const installId = existing?.installId ?? randomUUID();
-  let outcome: "completed" | "failed" = "failed";
+// Runs an install or a deploy and reports how it ended (install-report.ts says what is sent). An install also reports
+// that it started, so that one nobody finishes is seen too. Without reports there is no id, and none is saved.
+// `handsOver`: another installer goes on from here, so finishing is not the end.
+async function counted(
+  command: "install" | "deploy",
+  { existing, handsOver = false }: { existing: LoglaneConfig | null; handsOver?: boolean },
+  run: (installId: string | undefined) => Promise<void>,
+) {
+  reached = undefined;
+  interrupted = false;
+  process.once("SIGINT", onInterrupt);
   try {
-    await run(installId);
-    outcome = "completed";
+    const continued = command === "install" ? continuedInstallId(process.env) : undefined;
+    if (!continued) p.intro(`Loglane ${command}`);
+    // A deploy with no config has nothing to deploy: it only says so.
+    if (!reportsInstalls(process.env, existing) || (command === "deploy" && !existing)) return await run(undefined);
+    const installId = existing?.installId ?? continued ?? randomUUID();
+    const report = { installId, command, version: pkg.version };
+    if (!continued) {
+      p.log.info(REPORT_NOTICE);
+      if (command === "install") await reportInstall({ ...report, outcome: "started" });
+    }
+    try {
+      await stopIfInterrupted();
+      await run(installId);
+    } catch (error) {
+      const outcome = error instanceof Stopped ? error.outcome : (await wasInterrupted()) ? "cancelled" : "failed";
+      await reportInstall({ ...report, outcome, step: reached });
+      throw error;
+    }
+    if (!handsOver) await reportInstall({ ...report, outcome: "completed" });
   } finally {
-    await reportInstall({ installId, command, outcome, version: pkg.version });
+    process.off("SIGINT", onInterrupt);
   }
+}
+
+function countedInCheckout(command: "install" | "deploy", run: (installId: string | undefined) => Promise<void>) {
+  const root = findRepoRoot(process.cwd());
+  return counted(command, { existing: root ? loadConfig(root) : null }, run);
 }
 
 async function install(installId: string | undefined) {
@@ -370,9 +488,11 @@ async function install(installId: string | undefined) {
   const existing = loadConfig(root);
   const wrangler = new Wrangler(root);
 
+  at("account");
   const accountId = existing?.accountId ?? (await chooseAccount(wrangler));
   wrangler.setAccount(accountId);
 
+  at("domain");
   const domain = value(
     await p.text({
       message: "Domain for Loglane (a zone on this Cloudflare account, or a subdomain of one)",
@@ -386,6 +506,7 @@ async function install(installId: string | undefined) {
   const hosts = ingestHosts(domain);
   p.note(`UI and API     https://${domain}\nEvents         https://${hosts.events}\nOTLP HTTP      https://${hosts.otlp}\nOTLP gRPC      ${hosts.otlpGrpc}:443`, "Hostnames");
 
+  at("runtime-token");
   p.note(
     "Loglane's workers need one API token at runtime to query the lake (Basin SQL), read Analytics Engine,\nand write the Basin Catalog (pipeline sink and retention). Create it with the link below.\n\nPermissions: Account Analytics Read, Workers R2 Data Catalog Write, Workers R2 SQL Read, Workers R2 Storage Write\n(Cloudflare still names these R2; they cover Basin Catalog and Basin SQL).",
     "Runtime API token",
@@ -396,6 +517,7 @@ async function install(installId: string | undefined) {
 
   const secrets: Record<string, string> = { BASIN_SQL_TOKEN: runtimeToken, ANALYTICS_ENGINE_API_TOKEN: runtimeToken, LAKE_CATALOG_TOKEN: runtimeToken };
 
+  at("sign-in");
   p.note(
     "People sign in with an email and password, verified with a code sent by email.\nYou can also turn on sign in with GitHub and Google. Anyone who can reach the URL can create an account.",
     "Sign-in",
@@ -419,6 +541,7 @@ async function install(installId: string | undefined) {
     }),
   ).trim();
 
+  at("retention");
   const retentionDays = Number(
     value(
       await p.text({
@@ -428,12 +551,13 @@ async function install(installId: string | undefined) {
       }),
     ),
   );
+  at("docker");
   const docker = dockerProblem();
   const retentionContainer = !docker;
   if (docker) {
     p.log.warn(`${docker.reason}, so the retention container cannot be built. Data will not expire until you fix that and run \`loglane deploy\`.`);
     const go = value(await p.confirm({ message: "Continue without retention for now?" }));
-    if (!go) bail(`${docker.fix} and run loglane install again.`);
+    if (!go) cancel(`${docker.fix} and run loglane install again.`);
   }
 
   const ids = await provision(root, wrangler, runtimeToken);
@@ -458,7 +582,9 @@ async function install(installId: string | undefined) {
   saveConfig(root, config);
   writeWranglerConfigs(root, config);
   // The sealing key is made once and shared with the workspace objects: a new one could not open what is stored.
+  at("secrets");
   const shared = await step("Session secret", () => sessionSecrets(root, wrangler, !existing));
+  await expireAiContent(wrangler, config);
   await deployApps(root, wrangler, config, { secrets: mergeSecrets({ api: secrets }, shared) });
 
   p.note(
@@ -528,7 +654,10 @@ async function deploy(onlyFlag: string | undefined, installId: string | undefine
     }
   }
   const wrangler = new Wrangler(root, config.accountId);
-  if (!only || only.includes("api") || only.includes("ingest")) await ensureBuckets(wrangler);
+  if (!only || only.includes("api") || only.includes("ingest")) {
+    await ensureBuckets(wrangler);
+    await expireAiContent(wrangler, config);
+  }
   // Installs made before workspaces: the DO index and the alerts queue, and the stream's schema.
   const { doIndex } = await ensureWorkspaceResources(wrangler);
   if (config.doIndexId !== doIndex) {
@@ -537,6 +666,7 @@ async function deploy(onlyFlag: string | undefined, installId: string | undefine
   }
   warnOldStream(wrangler, config.streamId);
   writeWranglerConfigs(root, config);
+  at("secrets");
   const secrets = !only || only.includes("workspace-objects") || only.includes("api") ? await step("Session secret", () => sessionSecrets(root, wrangler, false)) : {};
   // A new key makes everything sealed with the old one unreadable, so an unattended deploy never makes one.
   if (process.env.CI && Object.keys(secrets).length) bail("LOGLANE_SESSION_SECRET is missing from a deployed worker. Run loglane deploy yourself to set a new one.");
@@ -571,12 +701,12 @@ async function auth(provider: Provider, off: boolean) {
   p.outro(off ? `Sign in with ${label} is off.` : `Sign in with ${label} is on.`);
 }
 
-// The wizard reports its own errors through clack and exits 1, as it always has.
+// The wizard reports its own errors through clack and exits 1, as it always has. A Stopped has said why already.
 async function guarded(fn: () => Promise<void>): Promise<void> {
   try {
     await fn();
   } catch (error) {
-    p.log.error(error instanceof Error ? error.message : String(error));
+    if (!(error instanceof Stopped)) p.log.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   }
 }
@@ -588,14 +718,14 @@ export const selfHostCommands: Command[] = [
     name: "install",
     description: "Provision Cloudflare resources and deploy Loglane (interactive)",
     examples: ["bunx loglane install", RUN_FROM],
-    execute: () => guarded(() => (findRepoRoot(process.cwd()) ? counted("install", install) : installFromAnywhere())),
+    execute: () => guarded(() => (findRepoRoot(process.cwd()) ? countedInCheckout("install", install) : installFromAnywhere())),
   },
   {
     name: "deploy",
     description: "Regenerate wrangler configs from loglane.config.json and deploy",
     options: [{ flag: "--only <apps>", description: "Comma-separated: workspace-objects, user-objects, alert-objects, api, ingest, web (default all, in that order)" }],
     examples: ["loglane deploy", "loglane deploy --only api,web", "git pull && loglane deploy"],
-    execute: (_ctx, args) => guarded(() => counted("deploy", (installId) => deploy(typeof args.flags.only === "string" ? args.flags.only : undefined, installId))),
+    execute: (_ctx, args) => guarded(() => countedInCheckout("deploy", (installId) => deploy(typeof args.flags.only === "string" ? args.flags.only : undefined, installId))),
   },
   ...PROVIDER_LIST.map(
     (provider): Command => ({

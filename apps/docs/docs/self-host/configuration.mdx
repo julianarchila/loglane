@@ -65,17 +65,18 @@ Give it an ingest token of its own, because anyone who opens the app can read it
 
 ## Install count
 
-When `loglane install` or `loglane deploy` ends, it sends one request to Polylane, the company behind Loglane, so we know how many deployments there are. This is all it holds:
+`loglane install` sends one request to Polylane, the company behind Loglane, when it starts, and `loglane install` and `loglane deploy` send one when they end. They tell us how many deployments there are and where installs get stuck. This is all a request holds:
 
 | Field | Value |
 | --- | --- |
 | `event` | `loglane.installation` |
 | `installId` | A random id, made by the installer and kept in `loglane.config.json` |
 | `command` | `install` or `deploy` |
-| `outcome` | `completed` or `failed` |
+| `outcome` | `started`, `completed`, `failed` or `cancelled` |
+| `step` | Where it stopped, only when it failed or was cancelled: `requirements`, `download`, `dependencies`, `account`, `domain`, `runtime-token`, `sign-in`, `retention`, `docker`, `d1`, `queues`, `kv`, `r2`, `catalog`, `pipelines`, `secrets`, `migrations`, `build` or `deploy` |
 | `version` | Loglane's version, such as `0.1.0` |
 
-It never holds your domain, account, email address, settings, error messages or telemetry, and the workers you deploy never report anything. The installer says so each time before it starts.
+It never holds your answers, domain, account, email address, settings, error messages or telemetry, and the workers you deploy never report anything. The installer says so each time before it starts.
 
 To turn it off, set `LOGLANE_TELEMETRY=0` or `DO_NOT_TRACK=1`. It's also off in CI. A request that fails, or takes over two seconds, is dropped and changes nothing.
 

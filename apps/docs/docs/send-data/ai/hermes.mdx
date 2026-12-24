@@ -1,0 +1,24 @@
+---
+title: "Hermes"
+description: "Send your Hermes agent's turns, model calls and tools to Loglane."
+---
+
+Install the community [`hermes-otel`](https://github.com/briancaffey/hermes-otel) plugin:
+
+```bash
+hermes plugins install hermes_otel
+hermes plugins enable hermes_otel
+```
+
+Then add this to `~/.hermes/hermes_otel.yaml` and restart the gateway:
+
+```yaml
+backends:
+  - type: otlp
+    endpoint: https://otel.loglane.dev/v1/traces
+    headers:
+      x-loglane-token: lli_...
+      x-loglane-dataset: prod
+```
+
+Prompts and replies are sent by default. Set `content_capture: off` to leave them out.

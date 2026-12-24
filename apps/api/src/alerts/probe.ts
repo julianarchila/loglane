@@ -1,12 +1,12 @@
 import { readBoundedBody } from "@loglane/core/bounded-body";
-import { type CheckObservation, evaluateCondition, needsBody } from "@loglane/core/endpoint-conditions";
+import { type CheckObservation, conditionsHold, evaluateCondition, needsBody } from "@loglane/core/endpoint-conditions";
 import type { EndpointResult } from "@loglane/durable-alerts/operations/alert";
 import type { EndpointDefinition } from "@loglane/durable-workspaces/operations/alerts";
 
 // One check of an endpoint: call it, and compare the answer with its conditions. It never throws: no
 // answer is a failed check.
 
-export type ProbeTarget = Pick<EndpointDefinition, "url" | "method" | "conditions" | "timeoutSeconds">;
+export type ProbeTarget = Pick<EndpointDefinition, "url" | "method" | "conditions" | "conditionCombination" | "timeoutSeconds">;
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -36,7 +36,7 @@ export async function probe(target: ProbeTarget, at: number, fetcher: typeof fet
     error = name === "TimeoutError" || name === "AbortError" ? `No answer within ${target.timeoutSeconds} s.` : String((cause as Error)?.message ?? cause).slice(0, 300);
   }
   const conditions = target.conditions.map((condition) => evaluateCondition(condition, seen));
-  return { at, ok: error === null && conditions.every((condition) => condition.ok), status: seen.status, responseTimeMs: seen.responseTimeMs, error, conditions };
+  return { at, ok: error === null && conditionsHold(conditions, target.conditionCombination), status: seen.status, responseTimeMs: seen.responseTimeMs, error, conditions };
 }
 
 // Why a check failed, in one line for the incident's timeline and notifications.

@@ -27,6 +27,7 @@ const HIDDEN_TAGS = new Set(["CLI login"]);
 // POST operations that only read: queries, previews and dry runs.
 const READ_ONLY_POSTS = new Set([
   "telemetry.query",
+  "telemetry.sql",
   "telemetry.outliers",
   "telemetry.patterns.tokens",
   "telemetry.keys",

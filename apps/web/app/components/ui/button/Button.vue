@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PrimitiveProps } from "reka-ui";
-import type { HTMLAttributes } from "vue";
+import { computed, type HTMLAttributes, resolveComponent } from "vue";
+import type { RouteLocationRaw } from "vue-router";
 import type { ButtonVariants } from ".";
 import { Primitive } from "reka-ui";
 import { cn } from "../utils";
@@ -19,11 +20,16 @@ interface Props {
   type?: "button" | "submit" | "reset";
   disabled?: boolean;
   loading?: boolean;
+  // Where it leads: the button is then a real link, which a cmd or ctrl click opens in a new tab.
+  to?: RouteLocationRaw;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   as: "button",
 });
+const NuxtLink = resolveComponent("NuxtLink");
+// A disabled link would still lead somewhere, so it stays a button.
+const link = computed(() => (props.to && !props.disabled && !props.loading ? props.to : undefined));
 </script>
 
 <template>
@@ -32,9 +38,10 @@ const props = withDefaults(defineProps<Props>(), {
     data-slot="button"
     :data-variant="variant"
     :data-size="size"
-    :as="as"
+    :as="link ? NuxtLink : as"
+    :to="link"
     :as-child="asChild"
-    :type="type ?? (asChild || as !== 'button' ? undefined : 'button')"
+    :type="type ?? (asChild || link || as !== 'button' ? undefined : 'button')"
     :disabled="disabled || loading || undefined"
     :aria-busy="loading || undefined"
     :class="cn(buttonVariants({ variant, size }), props.class)"

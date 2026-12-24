@@ -1,0 +1,35 @@
+---
+title: "Pydantic AI"
+description: "Send Pydantic AI's runs, model calls and tools to Loglane."
+---
+
+Pydantic AI has OpenTelemetry built in. Turn it on for every agent:
+
+```python
+from pydantic_ai import Agent
+
+Agent.instrument_all()
+
+agent = Agent("openai:gpt-6-luna", name="support-agent")
+```
+
+Then send it to Loglane:
+
+```bash
+pip install opentelemetry-distro opentelemetry-exporter-otlp pydantic-ai
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="support-agent"
+```
+
+```bash
+opentelemetry-instrument python app.py
+```
+
+Pass `conversation_id` to `run` to keep a conversation's turns together.
+
+To leave prompts and replies out, pass `InstrumentationSettings(include_content=False)` to `instrument_all`.

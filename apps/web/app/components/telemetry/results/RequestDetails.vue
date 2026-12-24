@@ -7,6 +7,7 @@ import ShareModal from "~/components/snapshots/ShareModal.vue";
 import { ArrowDown01Icon, CameraIcon, Clock01Icon, HashIcon, Link01Icon, ListTreeIcon, ScrollTextIcon, ServerIcon, Share08Icon, Timer02Icon } from "~/utils/icons";
 import { requestShareTarget } from "~/utils/share-targets";
 import { useReadOnly } from "~/composables/useReadOnly";
+import OpenConversation from "~/components/ai/OpenConversation.vue";
 import RequestLogs from "./RequestLogs.vue";
 import TraceBody from "./trace/TraceBody.vue";
 import { formatDuration, type InvocationRow } from "~/utils/telemetry/results";
@@ -71,6 +72,7 @@ const shareMenu = [
         </div>
       </div>
       <div v-if="!readOnly" class="flex shrink-0 items-center gap-1">
+        <OpenConversation :events="request.events" />
         <UDropdownMenu :items="shareMenu" :content="{ align: 'end' }">
           <Button variant="ghost" size="sm"><Icon :icon="Share08Icon" />Share<Icon :icon="ArrowDown01Icon" class="text-(--ui-text-muted)" /></Button>
         </UDropdownMenu>

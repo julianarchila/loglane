@@ -8,7 +8,7 @@ sidebar:
 When there's no OpenTelemetry SDK for your runtime, or you only want logs, `POST` JSON to the events endpoint.
 
 ```bash
-curl https://events.logs.example.com/v1/prod/checkout \
+curl https://events.loglane.dev/v1/prod/checkout \
   -H "x-loglane-token: lli_..." \
   -d '[{"level":"error","message":"payment declined","user.id":42,"duration":120}]'
 ```

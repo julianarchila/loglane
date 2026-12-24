@@ -8,6 +8,7 @@
     "migrate": "wrangler d1 migrations apply loglane --local --persist-to ../../.wrangler-dev && wrangler d1 migrations apply loglane-do-index --local --persist-to ../../.wrangler-dev",
     "deploy": "wrangler deploy -c wrangler.generated.jsonc",
     "test": "bun test",
+    "test:lake": "LAKE_TEST=1 bun test src/engine/user-sql.live.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

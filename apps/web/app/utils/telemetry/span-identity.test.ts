@@ -129,3 +129,41 @@ test("a host gets a logo only on the provider's own domain", () => {
   expect(mapNodeLogo("http", "us-central1-aiplatform.googleapis.com", null)).toBe("GcpVertexai");
   expect(mapNodeLogo("http", "aiplatform.googleapis.com", null)).toBe("GcpVertexai");
 });
+
+test("the spans of an AI framework, a gateway or a coding agent have its logo", () => {
+  const logo = (source: Record<string, string | number | boolean>, spanName = "run") => spanIdentity(span(source, { spanName })).logo;
+  const agent = (source: Record<string, string | number | boolean>, spanName?: string) => logo({ "$ai.kind": "agent", ...source }, spanName);
+  // As each of them sends it.
+  expect([
+    agent({ "service.name": "claude-code", "scope.name": "com.anthropic.claude_code.tracing" }, "claude_code.interaction"),
+    agent({ "scope.name": "com.anthropic.claude-platform" }, "anthropic.session.turn"),
+    agent({ "scope.name": "pydantic-ai" }),
+    agent({ "scope.name": "openlit.instrumentation.crewai", "gen_ai.provider.name": "crewai" }),
+    agent({ "scope.name": "openinference.instrumentation.langchain", metadata: '{"langgraph_node":"model"}' }),
+    agent({ "scope.name": "openinference.instrumentation.langchain" }),
+    agent({ "scope.name": "openinference.instrumentation.openai_agents" }),
+    agent({ "scope.name": "my-app", "tanstack.ai.iterations": 2 }),
+    agent({ "scope.name": "gen_ai", "gen_ai.provider.name": "openai" }),
+    agent({ "scope.name": "ai", "ai.operationId": "ai.generateText" }),
+    agent({ "scope.name": "gen_ai", "ai.settings.context.eve.environment": "production" }),
+    agent({ "service.name": "openclaw-gateway" }, "openclaw.run"),
+    agent({ "service.name": "hermes-agent" }, "invoke_agent hermes.session"),
+    agent({ "service.name": "oh-my-pi" }),
+  ]).toEqual(["ClaudeCode", "Claude", "PydanticAi", "Crewai", "Langgraph", "Langchain", "Openai", "Tanstack", "Vercel", "Vercel", "Eve", "Openclaw", "HermesAgent", "OhMyPi"]);
+  // The steps that are neither a model call, an agent nor a tool.
+  expect([
+    logo({ "gen_ai.provider.name": "anthropic" }, "claude_code.tool.execution"),
+    logo({}, "raw_gen_ai_request"),
+    logo({ "mcp.method.name": "tools/list" }, "tools/list"),
+    logo({ "scope.name": "litellm" }, "router"),
+  ]).toEqual(["ClaudeCode", "Litellm", "Mcp", "Litellm"]);
+  expect(logo({ "$ai.kind": "tool", "$ai.tool": "search_docs", "mcp.method.name": "tools/call" })).toBe("Mcp");
+  expect(logo({ "$ai.kind": "model", "$ai.model": "our-own", "$ai.provider": "litellm" })).toBe("Litellm");
+});
+
+test("an agent of no known framework is a robot, and a service that only sounds like one keeps its own logo", () => {
+  expect(spanIdentity(span({ "$ai.kind": "agent", "service.name": "support-api" })).logo).toBe("i-lucide-bot");
+  for (const service of ["recursor", "mongoose-api", "pipeline", "decline-worker"])
+    expect(spanIdentity(span({ "$ai.kind": "agent", "service.name": service })).logo).toBe("i-lucide-bot");
+  expect(spanIdentity(span({ "service.name": "cursor", "telemetry.sdk.language": "nodejs" })).logo).toBe("NodeJs");
+});

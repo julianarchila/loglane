@@ -1,4 +1,5 @@
 import { alertScheduleProblem } from "@loglane/core/alert-schedule";
+import type { ConditionCombination } from "@loglane/core/endpoint-conditions";
 import type { ExplorerQuery } from "~/utils/telemetry/query";
 import type { StatusMeta } from "~/utils/status-text";
 import { STATUS_TONE } from "~/utils/status-text";
@@ -200,6 +201,8 @@ export interface Endpoint {
   url: string;
   method: "GET" | "HEAD" | "POST";
   conditions: string[];
+  /** Whether every condition must hold or one is enough. */
+  conditionCombination: ConditionCombination;
   intervalSeconds: number;
   timeoutSeconds: number;
   failureThreshold: number;
@@ -227,7 +230,7 @@ export interface EndpointHour {
   maxResponseTimeMs: number;
 }
 
-export type EndpointTarget = Pick<Endpoint, "url" | "method" | "conditions" | "timeoutSeconds">;
+export type EndpointTarget = Pick<Endpoint, "url" | "method" | "conditions" | "conditionCombination" | "timeoutSeconds">;
 export type EndpointDraft = EndpointTarget &
   Pick<Endpoint, "name" | "group" | "intervalSeconds" | "failureThreshold" | "successThreshold" | "renotifyMinutes" | "destinationIds" | "enabled">;
 
@@ -279,7 +282,7 @@ export const HEARTBEAT_STATUS_META: Record<HeartbeatStatus, StatusMeta> = {
 
 export const ENDPOINT_STATUS_META: Record<HeartbeatStatus | "disabled", StatusMeta> = {
   pending: { label: "Pending", hint: "Not checked yet.", icon: "i-lucide-clock", class: STATUS_TONE.dimmed },
-  up: { label: "Healthy", hint: "The last check passed every condition.", icon: "i-lucide-circle-check", class: STATUS_TONE.success },
+  up: { label: "Healthy", hint: "The last check passed.", icon: "i-lucide-circle-check", class: STATUS_TONE.success },
   down: { label: "Unhealthy", hint: "The last check failed.", icon: "i-lucide-circle-x", class: STATUS_TONE.error },
   disabled: { label: "Disabled", hint: "This endpoint is not checked.", icon: "i-lucide-circle-pause", class: STATUS_TONE.dimmed },
 };
@@ -289,7 +292,7 @@ export const endpointState = (endpoint: Pick<Endpoint, "enabled" | "status">) =>
 export const INCIDENT_SOURCE_META: Record<IncidentSource, { label: string; open: string; icon: string; path: (id: string) => string }> = {
   rule: { label: "Alert rule", open: "Open the rule", icon: "i-lucide-bell", path: (id) => `/settings/alert-rules/${id}` },
   heartbeat: { label: "Heartbeat", open: "Open heartbeats", icon: "i-lucide-heart-pulse", path: () => "/settings/heartbeats" },
-  endpoint: { label: "Endpoint", open: "Open the endpoint", icon: "i-lucide-radar", path: (id) => `/settings/status?endpoint=${encodeURIComponent(id)}` },
+  endpoint: { label: "Endpoint", open: "Open the endpoint", icon: "i-lucide-radar", path: (id) => `/status?endpoint=${encodeURIComponent(id)}` },
 };
 
 export function incidentStatusMeta(incident: Pick<Incident, "status" | "acknowledgedAt">): StatusMeta {

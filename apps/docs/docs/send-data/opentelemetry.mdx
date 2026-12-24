@@ -12,7 +12,7 @@ Loglane is an OTLP endpoint. Any OpenTelemetry SDK, auto-instrumentation agent o
 Every OpenTelemetry SDK reads these environment variables:
 
 ```bash
-export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.logs.example.com"
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
 export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
 export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
 export OTEL_SERVICE_NAME="checkout"
@@ -64,7 +64,7 @@ If you already run an OpenTelemetry Collector, add Loglane as an exporter:
 ```yaml otel-collector.yaml
 exporters:
   otlphttp/loglane:
-    endpoint: https://otel.logs.example.com
+    endpoint: https://otel.loglane.dev
     headers:
       x-loglane-token: lli_...
       x-loglane-dataset: prod

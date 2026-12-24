@@ -1,0 +1,43 @@
+---
+title: "TanStack AI"
+description: "Send TanStack AI's chats, model calls and tools to Loglane."
+---
+
+Add its OpenTelemetry middleware to `chat()`:
+
+```typescript
+import { trace } from "@opentelemetry/api";
+import { chat } from "@tanstack/ai";
+import { otelMiddleware } from "@tanstack/ai/middlewares/otel";
+
+const otel = otelMiddleware({ tracer: trace.getTracer("support-agent"), captureContent: true });
+
+await chat({ adapter, messages, threadId: "conv_123", middleware: [otel] });
+```
+
+`captureContent` sends prompts and replies, and `threadId` keeps a conversation together.
+
+Then start OpenTelemetry with your app:
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-node
+```
+
+```javascript instrumentation.mjs
+import { NodeSDK } from "@opentelemetry/sdk-node";
+
+const sdk = new NodeSDK();
+sdk.start();
+process.on("beforeExit", () => sdk.shutdown());
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="support-agent"
+```
+
+```bash
+node --import ./instrumentation.mjs app.mjs
+```

@@ -304,3 +304,20 @@ test("each API command is reported with its flag names, outcome and duration, an
   expect(reports).toEqual([{ command: "markers create", flags: ["name", "type"], ok: true, durationMs: expect.any(Number) }]);
   expect(calls[1]?.headers["x-loglane-client"]).toBe("cli");
 });
+
+test("sql sends the query and its window, from an argument or stdin, and says when rows were cut", async () => {
+  const body = { columns: [{ name: "service", type: "string" }], rows: [{ service: "checkout" }], rowCount: 1, limit: 1, limitReached: true };
+  const { fetch, calls } = fakeFetch({ [`POST /api/v1/telemetry/${WS}/sql`]: { body } });
+  const env = { LOGLANE_URL: URL, LOGLANE_API_KEY: "llk_x", LOGLANE_WORKSPACE: WS };
+  const text = fakeDeps({ fetch, env, stdoutTTY: true });
+  expect(await main(["sql", "SELECT service FROM events LIMIT 1", "--last", "1h", "--dataset", "prod"], text)).toBe(0);
+  const sent = calls[0]?.body as { query: string; timeframe: { from: number; to: number }; datasets: string[] };
+  expect(sent).toMatchObject({ query: "SELECT service FROM events LIMIT 1", datasets: ["prod"] });
+  expect(sent.timeframe.to - sent.timeframe.from).toBe(3_600_000);
+  expect(text.out()).toContain("checkout");
+  expect(text.err()).toContain("Stopped at 1 rows");
+  const piped = fakeDeps({ fetch, env, readStdin: async () => "SELECT 1 FROM events" });
+  expect(await main(["sql", "-", "--json"], piped)).toBe(0);
+  expect(calls[1]?.body).toMatchObject({ query: "SELECT 1 FROM events" });
+  expect(JSON.parse(piped.out())).toEqual(body);
+});

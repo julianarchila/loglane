@@ -35,6 +35,7 @@ import type {
   TraceSummary,
 } from "@loglane/telemetry/query";
 import { heatmapEngine, heatmapSummaryCalculations, runHeatmap } from "./heatmap";
+import { pointsOf, SparseFallback } from "./sparse";
 import { clamp, validateScope } from "./validate";
 import { mergeTemplates, patternFilter, type TemplateCount } from "./patterns";
 import { type WaeCalculationOptions, waeCalculationSql, waeCountSeriesSql, type WaeScope } from "./wae-sql";
@@ -69,6 +70,7 @@ type Context = {
   plan: AlignedBuckets;
   lakeScope: LakeScope;
   waeScope: WaeScope;
+  sparse: SparseFallback;
 };
 
 export async function runQuery(deps: EngineDeps, request: WorkspaceQueryRequest): Promise<QueryResult> {
@@ -76,9 +78,19 @@ export async function runQuery(deps: EngineDeps, request: WorkspaceQueryRequest)
   const now = deps.now ?? Date.now;
   const started = now();
   const params = request.parameters ?? {};
+  const runner = new QueryRunner(deps.lake, deps.wae, request.dry ?? false);
+  const waeScope: WaeScope = {
+    workspaceId: request.workspaceId,
+    dataset: deps.waeDataset,
+    timeframe: request.timeframe,
+    datasets: params.datasets,
+    filters: params.filters,
+    filterCombination: params.filterCombination,
+    earliestMs: deps.waeEarliestMs,
+  };
   const context: Context = {
     request,
-    runner: new QueryRunner(deps.lake, deps.wae, request.dry ?? false),
+    runner,
     plan: bucketPlan(request.timeframe, request.granularity, request.bucketMs),
     lakeScope: {
       workspaceId: request.workspaceId,
@@ -88,15 +100,8 @@ export async function runQuery(deps: EngineDeps, request: WorkspaceQueryRequest)
       filterCombination: params.filterCombination,
       needle: params.needle,
     },
-    waeScope: {
-      workspaceId: request.workspaceId,
-      dataset: deps.waeDataset,
-      timeframe: request.timeframe,
-      datasets: params.datasets,
-      filters: params.filters,
-      filterCombination: params.filterCombination,
-      earliestMs: deps.waeEarliestMs,
-    },
+    waeScope,
+    sparse: new SparseFallback(runner, waeScope),
   };
 
   const partial: Omit<QueryResult, "run" | "statistics"> = {};
@@ -148,23 +153,27 @@ async function countSeries(context: Context): Promise<SeriesPoint[]> {
   const params = request.parameters ?? {};
   const interval = plan.grainMs / 1000;
   const engine = engineForCountSeries({ filters: params.filters, needle: params.needle, timeframe: request.timeframe, earliestMs: context.waeScope.earliestMs });
-  const rows: BucketRow[] =
-    engine === "fast-path"
-      ? (await runner.runWae(waeCountSeriesSql(context.waeScope, plan))).map((row) => {
-          const weighted = toNumber(row.n) ?? 0;
-          const points = toNumber(row.r) ?? 0;
-          const count = Math.round(weighted);
-          return {
-            bucketMs: toNumber(row.bucket) ?? 0,
-            groupKey: "[]",
-            aggregate: { value: count, count, interval, sampleInterval: points > 0 ? weighted / points : 1, groups: [] },
-          };
-        })
-      : (await runner.runLake(lakeCountSeriesSql(context.lakeScope, plan))).map((row) => {
-          const count = toNumber(row.n) ?? 0;
-          const points = toNumber(row.r) ?? 0;
-          return { bucketMs: toNumber(row.bucket) ?? 0, groupKey: "[]", aggregate: { value: count, count, interval, sampleInterval: points > 0 ? count / points : 1, groups: [] } };
-        });
+  const toBuckets = (rows: Row[]): BucketRow[] =>
+    rows.map((row) => {
+      const weighted = toNumber(row.n) ?? 0;
+      const points = toNumber(row.r) ?? 0;
+      const count = Math.round(weighted);
+      return {
+        bucketMs: toNumber(row.bucket) ?? 0,
+        groupKey: "[]",
+        aggregate: { value: count, count, interval, sampleInterval: points > 0 ? weighted / points : 1, groups: [] },
+      };
+    });
+  const readLake = () => runner.runLake(lakeCountSeriesSql(context.lakeScope, plan));
+  const readFastPath = async () => {
+    const sampled = await runner.runWae(waeCountSeriesSql(context.waeScope, plan));
+    const fromLake = await context.sparse.read(pointsOf(sampled), async () => {
+      const answer = await readLake();
+      return { answer, events: pointsOf(answer) };
+    });
+    return fromLake ?? sampled;
+  };
+  const rows = toBuckets(engine === "fast-path" ? await readFastPath() : await readLake());
   return toSeries(plan, rows, [{ key: "[]", groups: [] }], true);
 }
 
@@ -214,7 +223,7 @@ async function calculationsView(context: Context): Promise<{ calculations: Calcu
     Promise.all(
       shape.calculations.map((calculation, i) => {
         const engine = heatmapEngines[i];
-        return engine ? runHeatmap(runner, engine, { lake: context.lakeScope, wae: context.waeScope }, calculation, plan) : null;
+        return engine ? runHeatmap(runner, engine, { lake: context.lakeScope, wae: context.waeScope }, calculation, plan, context.sparse) : null;
       }),
     ),
     // Each heatmap's exact count and percentiles, per group of the query, for the table under the charts.
@@ -295,21 +304,26 @@ async function regularCalculations(context: Context, shape: CalculationShape, op
     };
   };
 
-  if (engine === "lake") {
+  const readLake = async (): Promise<{ answer: { calculations: CalculationResult[]; engine: Engine }; events: number }> => {
     // A count is a sum of weights, and the sum over no event at all is NULL where a count is zero.
     const counts = shape.calculations.flatMap((calculation, i) => (calculation.operator === "count" ? [`c${i}`] : []));
     const zeroCounts = (row: Row): Row => ({ ...row, ...Object.fromEntries(counts.filter((column) => row[column] === null).map((column) => [column, 0])) });
     let aggregateRows = (await runner.runLake(lakeCalculationSql(context.lakeScope, shape))).map(zeroCounts);
+    const events = pointsOf(aggregateRows);
     if (groupBys.length === 0) aggregateRows = aggregateRows.filter((row) => passesHavings(row, shape, (r, i) => toNumber(r[`c${i}`])));
     const groups = aggregateRows.map((row) => groupTupleOf(row, groupBys));
     const seriesRows = withSeries && aggregateRows.length > 0 ? await runner.runLake(lakeCalculationSql(context.lakeScope, shape, { plan, groups })) : [];
-    return { engine, calculations: shape.calculations.map((calculation, i) => build(calculation, `c${i}`, aggregateRows, seriesRows)) };
-  }
+    return { answer: { engine: "lake", calculations: shape.calculations.map((calculation, i) => build(calculation, `c${i}`, aggregateRows, seriesRows)) }, events };
+  };
+  if (engine === "lake") return (await readLake()).answer;
 
   const order = orderIndex(shape.orderBy, shape.calculations);
   const runWae = async (index: number, options: WaeCalculationOptions = {}) =>
     (await runner.runWae(waeCalculationSql(context.waeScope, shape, index, options))).map((row) => withAbsentGroups(row, groupBys));
   let orderRows = await runWae(order);
+  // Before the havings: a sampled count can fall on the wrong side of one.
+  const fromLake = await context.sparse.read(pointsOf(orderRows), readLake);
+  if (fromLake) return fromLake;
   if (groupBys.length === 0) orderRows = orderRows.filter((row) => passesHavings(row, shape, (r) => toNumber(r.c0)));
   const groups = orderRows.map((row) => groupTupleOf(row, groupBys));
   const rank = new Map(orderRows.map((row, i) => [groupKeyOf(row, groupBys), i]));

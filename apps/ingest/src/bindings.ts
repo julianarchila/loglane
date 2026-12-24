@@ -15,8 +15,12 @@ export interface IngestBindings {
   DurableAlert: DurableAlertEnv["DurableAlert"];
   /** Source maps of browser bundles, stored by the api. Optional: without it minified stack traces stay minified. */
   SOURCE_MAPS?: R2Bucket;
+  /** The prompts and replies of AI spans, which the api reads. Optional: without it only their start is kept, on the event. */
+  AI_CONTENT?: R2Bucket;
   TELEMETRY_PIPELINE: Pipeline;
   TELEMETRY_EVENTS?: AnalyticsEngineDataset;
+  /** One point per AI span, with its tokens and cost. */
+  AI_SPANS?: AnalyticsEngineDataset;
   RECEPTOR_METRICS?: AnalyticsEngineDataset;
   TOKEN_RATE_LIMITER?: RateLimit;
   CF_VERSION_METADATA?: WorkerVersionMetadata;

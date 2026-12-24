@@ -28,7 +28,9 @@
   "r2_buckets": [
     { "binding": "SNAPSHOTS", "bucket_name": "loglane-snapshots" },
     // Written here, read by loglane-ingest.
-    { "binding": "SOURCE_MAPS", "bucket_name": "loglane-source-maps" }
+    { "binding": "SOURCE_MAPS", "bucket_name": "loglane-source-maps" },
+    // Prompts and replies of AI spans: written by loglane-ingest, read here.
+    { "binding": "AI_CONTENT", "bucket_name": "loglane-ai-content" }
   ],
   // One Durable Object per workspace and one per person, hosted by their own workers.
   "durable_objects": {
@@ -52,6 +54,7 @@
     "CLOUDFLARE_ACCOUNT_ID": "",
     "LAKE_BUCKET": "loglane-telemetry",
     "TELEMETRY_EVENTS_DATASET": "loglane_telemetry_events",
+    "AI_SPANS_DATASET": "loglane_ai_spans",
     "RECEPTOR_METRICS_DATASET": "loglane_receptor_metrics",
     "RETENTION_DAYS": "30"
   }

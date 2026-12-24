@@ -1,3 +1,4 @@
+import type { SqlSuggestion } from "~/utils/telemetry/sql";
 import type { SuggestedQuery } from "~/utils/telemetry/suggested-queries";
 import { DEFAULT_RANGE, type ExplorerQuery } from "./query";
 
@@ -20,7 +21,10 @@ function canonical(value: unknown): string {
 // FNV-1a, 32 bits.
 export function queryHash(query: ExplorerQuery): number {
   const { range: _range, ...rest } = query;
-  const text = canonical(rest);
+  return textHash(canonical(rest));
+}
+
+function textHash(text: string): number {
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index);
@@ -166,6 +170,6 @@ export function cardSketch(seed: number) {
 }
 
 // The seed of a suggestion's drawing: its query's hash, the time range left out.
-export function suggestionSeed(suggestion: Pick<SuggestedQuery, "query">): number {
-  return queryHash(suggestion.query(DEFAULT_RANGE));
+export function suggestionSeed(suggestion: Pick<SuggestedQuery, "query"> | Pick<SqlSuggestion, "sql">): number {
+  return "sql" in suggestion ? textHash(suggestion.sql) : queryHash(suggestion.query(DEFAULT_RANGE));
 }

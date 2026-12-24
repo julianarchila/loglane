@@ -16,7 +16,11 @@
   ],
   "kv_namespaces": [{ "binding": "KV", "id": "local" }],
   // Source maps of browser bundles, uploaded through the api.
-  "r2_buckets": [{ "binding": "SOURCE_MAPS", "bucket_name": "loglane-source-maps" }],
+  "r2_buckets": [
+    { "binding": "SOURCE_MAPS", "bucket_name": "loglane-source-maps" },
+    // The prompts and replies of AI spans, which the api reads.
+    { "binding": "AI_CONTENT", "bucket_name": "loglane-ai-content" }
+  ],
   // Issues and datasets are written to the workspace's Durable Object, hosted by loglane-workspace-objects.
   "durable_objects": {
     "bindings": [
@@ -34,6 +38,7 @@
   },
   "analytics_engine_datasets": [
     { "binding": "TELEMETRY_EVENTS", "dataset": "loglane_telemetry_events" },
+    { "binding": "AI_SPANS", "dataset": "loglane_ai_spans" },
     { "binding": "RECEPTOR_METRICS", "dataset": "loglane_receptor_metrics" }
   ],
   "ratelimits": [{ "name": "TOKEN_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10000, "period": 60 } }]

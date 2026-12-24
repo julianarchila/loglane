@@ -1,0 +1,25 @@
+---
+title: "OpenAI Agents"
+description: "Send the OpenAI Agents SDK's runs, handoffs, model calls and tools to Loglane."
+---
+
+[OpenInference](https://github.com/Arize-ai/openinference) passes on the SDK's own traces, with no code changes.
+
+```bash
+pip install opentelemetry-distro opentelemetry-exporter-otlp openinference-instrumentation-openai-agents
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.loglane.dev"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-loglane-token=lli_...,x-loglane-dataset=prod"
+export OTEL_SERVICE_NAME="support-agent"
+```
+
+```bash
+opentelemetry-instrument python app.py
+```
+
+Each run is one trace, and each agent in it has its own name and cost.
+
+To leave prompts and replies out, set `OPENINFERENCE_HIDE_INPUTS=true` and `OPENINFERENCE_HIDE_OUTPUTS=true`.
