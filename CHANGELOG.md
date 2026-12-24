@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.6.0](https://github.com/coreplanelabs/loglane/compare/v1.5.0...v1.6.0) (2026-12-24)
+
+
+### Features
+
+* **api:** query a workspace's events with read-only SQL ([#72](https://github.com/coreplanelabs/loglane/issues/72)) ([be0388c](https://github.com/coreplanelabs/loglane/commit/be0388cdb07fe17b62fd00fe27f8e396524de1a1))
+* **cli:** report where a self-hosted install stops ([#79](https://github.com/coreplanelabs/loglane/issues/79)) ([4cb5b7f](https://github.com/coreplanelabs/loglane/commit/4cb5b7f420a3760c8b820a3d31d46fb7a91c05d1))
+* **site:** add a changelog at loglane.dev/changelog ([#73](https://github.com/coreplanelabs/loglane/issues/73)) ([d2c2e53](https://github.com/coreplanelabs/loglane/commit/d2c2e5345c34799baeb6f3eb0af0942954620aec))
+* **site:** show agents observability on the site and in the README ([#78](https://github.com/coreplanelabs/loglane/issues/78)) ([ff022e9](https://github.com/coreplanelabs/loglane/commit/ff022e9c23cedb0d9066aaae4791b65f3ab9e2cf))
+* **web:** add a SQL mode to the Explorer ([#74](https://github.com/coreplanelabs/loglane/issues/74)) ([8f9f372](https://github.com/coreplanelabs/loglane/commit/8f9f372bd256414adabcdfc8d9687db3bc56487f))
+* **web:** give Status its own page, with a condition builder ([#67](https://github.com/coreplanelabs/loglane/issues/67)) ([689abaf](https://github.com/coreplanelabs/loglane/commit/689abaff1fa56515ca482ac9c06bcfd5cfeef745))
+* **web:** read AI frameworks, SDKs and coding agents, with logos ([#77](https://github.com/coreplanelabs/loglane/issues/77)) ([cc97ff3](https://github.com/coreplanelabs/loglane/commit/cc97ff39fd78706063f256961e5f6ce62274ce59))
+* **web:** show what AI agents do, cost and get wrong ([#71](https://github.com/coreplanelabs/loglane/issues/71)) ([e56ff51](https://github.com/coreplanelabs/loglane/commit/e56ff51185641e1c60eba5bc277daf4913c2d46c))
+
+
+### Bug Fixes
+
+* **api:** count rare events that sampling leaves out ([#69](https://github.com/coreplanelabs/loglane/issues/69)) ([452781f](https://github.com/coreplanelabs/loglane/commit/452781f6ae17ee851f27f17b9794841f755a919a))
+* **docs:** count docs pages in Plausible ([#70](https://github.com/coreplanelabs/loglane/issues/70)) ([79876b1](https://github.com/coreplanelabs/loglane/commit/79876b119b2b8f9ab518164394faf391a74dfa10))
+* **site:** date the changelog's latest entry correctly and add screenshots ([#76](https://github.com/coreplanelabs/loglane/issues/76)) ([eb8540a](https://github.com/coreplanelabs/loglane/commit/eb8540aae25bf543fed3f672fa403b1340ecc3ce))
+
 ## [1.5.0](https://github.com/coreplanelabs/loglane/compare/v1.4.0...v1.5.0) (2026-12-24)
 
 

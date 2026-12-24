@@ -18,7 +18,7 @@
     },
     "apps/api": {
       "name": "@loglane/api",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "dependencies": {
         "@cloudflare/codemode": "0.5.6",
         "@hono/zod-openapi": "1.6.4",
@@ -102,7 +102,7 @@
     },
     "apps/web": {
       "name": "@loglane/web",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "dependencies": {
         "@codemirror/autocomplete": "6.20.4",
         "@codemirror/commands": "6.11.2",
@@ -174,7 +174,7 @@
     },
     "packages/cli": {
       "name": "@coreplane/loglane",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "bin": {
         "loglane": "dist/index.js",
       },

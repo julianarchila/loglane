@@ -1,6 +1,6 @@
 {
   "name": "@coreplane/loglane",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Query logs, traces and metrics from the terminal, and self-host Loglane, OpenTelemetry-native observability, on your own Cloudflare account",
   "keywords": [
     "observability",

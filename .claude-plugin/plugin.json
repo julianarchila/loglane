@@ -1,7 +1,7 @@
 {
   "name": "loglane",
   "displayName": "Loglane",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Investigate production and instrument projects with Loglane, the OpenTelemetry and events platform on your own Cloudflare account: the MCP server, the API, the query model and the loglane CLI",
   "author": {
     "name": "Coreplane Labs"
