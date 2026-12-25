@@ -15,7 +15,7 @@ export default {
     const requests = requestsOf(period, undefined, async (path, headers, body) => {
       const response = await env.LOGLANE.fetch(`http://loglane${path}`, {
         method: "POST",
-        headers: { ...headers, "content-type": "application/json", "x-loglane-token": `lli_${env.LOGLANE_TOKEN}` },
+        headers: { ...headers, "content-type": "application/json", "x-loglane-token": env.LOGLANE_TOKEN },
         body: JSON.stringify(body),
       });
       if (!response.ok) throw new Error(`${path} answered ${response.status}: ${(await response.text()).slice(0, 200)}`);

@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Loglane from "@loglane/alchemy";
 import * as Alchemy from "alchemy";
+import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import Checkout from "./src/Checkout.ts";
 
@@ -9,6 +10,7 @@ export default Alchemy.Stack(
   "LoglaneDemo",
   { providers: Cloudflare.providers(), state: Alchemy.localState() },
   Effect.gen(function* () {
+    const loglane = yield* Loglane.resources({ ownerEmail: "demo@example.com" });
     const checkout = yield* Checkout;
     yield* Cloudflare.Worker("Customers", {
       main: new URL("./src/Customers.ts", import.meta.url).pathname,
@@ -22,9 +24,8 @@ export default Alchemy.Stack(
       compatibility: { date: "2026-11-01" },
       workersDev: false,
       crons: ["* * * * *"],
-      env: { LOGLANE: yield* Loglane.Service, LOGLANE_TOKEN: (yield* Loglane.IngestToken).text },
+      env: { LOGLANE: loglane.ingest, LOGLANE_TOKEN: loglane.ingestToken },
     });
-    const loglane = yield* Loglane.Console;
-    return { console: loglane.url, mcp: loglane.mcp, shop: checkout.url.as<string>() };
-  }).pipe(Effect.provide(Loglane.layer({ ownerEmail: "demo@example.com" }))),
+    return { console: loglane.web.url.as<string>(), mcp: Output.interpolate`${loglane.api.url}/mcp`, shop: checkout.url.as<string>() };
+  }),
 );

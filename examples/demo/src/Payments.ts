@@ -1,9 +1,9 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import * as Loglane from "@loglane/alchemy";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { Telemetry } from "./loglane.ts";
 
 class BankDown extends Data.TaggedError("BankDown") {}
 
@@ -25,5 +25,5 @@ export default class Payments extends Cloudflare.Worker<Payments>()(
         return HttpServerResponse.jsonUnsafe({ charged: true });
       }).pipe(Effect.catchTag("BankDown", () => Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "The bank does not answer" }, { status: 502 })))),
     };
-  }).pipe(Effect.provide(Loglane.Telemetry)),
+  }).pipe(Effect.provide(Telemetry)),
 ) {}

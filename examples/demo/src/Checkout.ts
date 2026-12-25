@@ -3,6 +3,7 @@ import * as Loglane from "@loglane/alchemy";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { Telemetry } from "./loglane.ts";
 import Payments from "./Payments.ts";
 
 /** Takes orders: `POST /orders`. With `?mode=error` or `?mode=slow` the bank fails or takes 2 s, to have something to find. */
@@ -26,5 +27,5 @@ export default class Checkout extends Cloudflare.Worker<Checkout>()(
         return HttpServerResponse.jsonUnsafe({ charged }, { status: charged ? 201 : 502 });
       }).pipe(Effect.orDie),
     };
-  }).pipe(Effect.provide(Loglane.Telemetry)),
+  }).pipe(Effect.provide(Telemetry)),
 ) {}

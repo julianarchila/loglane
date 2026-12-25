@@ -6,15 +6,13 @@ import type { Input } from "alchemy/Input";
 import * as Namespace from "alchemy/Namespace";
 import * as Output from "alchemy/Output";
 import { Stack } from "alchemy/Stack";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import telemetry from "../../cli/schemas/telemetry.json" with { type: "json" };
+import { ID, INGEST_PREFIX, NAMESPACE } from "./ids.ts";
 import { Setup } from "./Setup.ts";
-import { INGEST_PREFIX, IngestToken, NAMESPACE, SERVICE_ID, Service } from "./Telemetry.ts";
 
 const repo = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 
@@ -67,8 +65,7 @@ export interface Options {
   readonly token?: Input<Redacted.Redacted<string>>;
 }
 
-/** Every resource of a Loglane deployment. */
-export const resources = Effect.fn("Loglane")(function* (options: Options = {}) {
+const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
   const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
   const stack = yield* Stack;
   const suffix = `${stack.name}_${stack.stage}`.replace(/\W/g, "_").toLowerCase();
@@ -104,7 +101,7 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
   const { text: ownerPassword } = yield* Alchemy.Random("OwnerPassword", { bytes: 12 });
   const ownerEmail = options.ownerEmail ?? "owner@loglane.internal";
   const apiKey = yield* prefixed(Alchemy.Random("ApiKey", { bytes: 24 }), "llk_");
-  const ingestToken = yield* prefixed(IngestToken, INGEST_PREFIX);
+  const ingestToken = yield* prefixed(Alchemy.Random(ID.ingestToken, { bytes: 24 }), INGEST_PREFIX);
 
   const catalog = yield* Cloudflare.Basin.Catalog("Catalog", {
     bucket: lake,
@@ -170,7 +167,7 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
     }),
   };
 
-  const ingest = yield* Cloudflare.Worker(SERVICE_ID, {
+  const ingest = yield* Cloudflare.Worker(ID.ingest, {
     main: repo("apps/ingest/src/index.ts"),
     compatibility,
     observability: { enabled: true },
@@ -278,31 +275,8 @@ export const resources = Effect.fn("Loglane")(function* (options: Options = {}) 
     ingestToken,
     owner: { email: ownerEmail, password: ownerPassword },
   });
-  return { api, ingest, web, apiKey, ingestToken, workspaceId };
+  return { api, ingest, web, apiKey, ingestToken, ownerPassword, workspaceId };
 });
 
-/**
- * Where `yield* Service` looks for its Worker. Alchemy leaves it out of the types, and `Service.make` only takes
- * Workers written with Effect.
- */
-const ServiceKey = (Service as unknown as { Self: Context.Key<Service, Service> }).Self;
-
-/** Deploys Loglane with your app: `Effect.provide(Loglane.layer({ ... }))` on the stack. */
-export const layer = (options: Options = {}) =>
-  Layer.effectContext(
-    resources(options).pipe(
-      // Its resources never collide with those of the app that deploys it.
-      Namespace.set(NAMESPACE),
-      Effect.map(({ ingest, web, api }) =>
-        Context.make(ServiceKey, ingest as unknown as Service).pipe(
-          Context.add(Console, {
-            url: web.url.as<string>(),
-            mcp: api.url.pipe(Output.map((url) => `${url}/mcp`)),
-          }),
-        ),
-      ),
-    ),
-  );
-
-/** Where people and agents see the telemetry. */
-export class Console extends Context.Service<Console, { readonly url: Output.Output<string>; readonly mcp: Output.Output<string> }>()("@loglane/alchemy/Console") {}
+/** Deploys Loglane, and returns the resources that an app may want. */
+export const resources = (options?: Options) => declare(options).pipe(Namespace.push(NAMESPACE));

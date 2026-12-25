@@ -1,3 +1,4 @@
 export { httpClient } from "./HttpClient.ts";
-export { Console, layer, type Options } from "./Loglane.ts";
-export { INGEST_PREFIX, IngestToken, Service, Telemetry } from "./Telemetry.ts";
+export { INGEST, INGEST_TOKEN } from "./ids.ts";
+export { type Options, resources } from "./Loglane.ts";
+export { Telemetry, type TelemetryOptions } from "./Telemetry.ts";
