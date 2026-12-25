@@ -35,14 +35,15 @@ cd examples/demo && bunx alchemy deploy --profile default --stage <stage> --yes
 ```
 
 - Cloudflare: only the `default` profile of Alchemy and `personal` of `cf`.
-- Use a stage of your own and destroy it when you finish. Do not touch one you did not create.
+- Use a stage of your own and destroy it when you finish. Do not touch one you did not create. In the demo, only the `demo` stage is protected.
 - `.alchemy/` holds the state, with secrets in the clear. Never commit it or print a token.
 - The profile needs the OAuth scopes `account_api_tokens:create` and `r2-catalog.write`.
 
 ## Learned the hard way
 
 - Cloudflare does not connect a new sink to a Basin table that already exists, so a sink's options and the stream's schema cannot change in place.
-- Destroying a stage soon after it took data can leave its lake bucket behind: the sink's unfinished multipart uploads hold it, and an OAuth login cannot abort them.
+- A sink leaves unfinished multipart uploads that keep its bucket from being deleted, and Alchemy cannot abort them with an OAuth login. `UnfinishedUploads` does, with Alchemy's own S3 client (`@distilled.cloud/aws`), as Alchemy does not expose it.
+- `alchemy destroy` does not run the stack's program, only its providers: what has to happen then goes in a resource.
 - A Worker cannot call another one of the account through `workers.dev` (error 1042). Use a service binding.
 - Right after a deploy the previous version of a Worker can still answer.
 - A resource declared with the same id inside and outside a namespace is two resources.

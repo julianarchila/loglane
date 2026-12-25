@@ -5,14 +5,17 @@ import { dotAlchemyDirectory } from "alchemy/AlchemyContext";
 import type { Input } from "alchemy/Input";
 import * as Namespace from "alchemy/Namespace";
 import * as Output from "alchemy/Output";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import telemetry from "../../cli/schemas/telemetry.json" with { type: "json" };
 import { ID, INGEST_PREFIX, NAMESPACE } from "./ids.ts";
 import { Setup } from "./Setup.ts";
+import { UnfinishedUploads } from "./UnfinishedUploads.ts";
 
 const repo = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 
@@ -70,22 +73,25 @@ const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
   const stack = yield* Stack;
   const suffix = `${stack.name}_${stack.stage}`.replace(/\W/g, "_").toLowerCase();
 
+  // What holds data is protected, unless the app gives Loglane a removal policy: then that one counts for everything.
+  const kept = RemovalPolicy.protect(Option.isNone(yield* Effect.serviceOption(RemovalPolicy.RemovalPolicy)));
+
   const db = yield* Cloudflare.D1.Database("Db", {
     migrations: yield* migrations("drizzle"),
-  });
+  }).pipe(kept);
   const index = yield* Cloudflare.D1.Database("Index", {
     migrations: yield* migrations("drizzle-index"),
-  });
+  }).pipe(kept);
   const kv = yield* Cloudflare.KV.Namespace("Kv");
   const alertsQueue = yield* Cloudflare.Queues.Queue("AlertTicks");
   const eventsQueue = yield* Cloudflare.Queues.Queue("InternalEvents");
-  const lake = yield* Cloudflare.R2.Bucket("Lake", { forceDestroy: true });
-  const snapshots = yield* Cloudflare.R2.Bucket("Snapshots", { forceDestroy: true });
-  const sourceMaps = yield* Cloudflare.R2.Bucket("SourceMaps", { forceDestroy: true });
+  const lake = yield* Cloudflare.R2.Bucket("Lake", { forceDestroy: true }).pipe(kept);
+  const snapshots = yield* Cloudflare.R2.Bucket("Snapshots", { forceDestroy: true }).pipe(kept);
+  const sourceMaps = yield* Cloudflare.R2.Bucket("SourceMaps", { forceDestroy: true }).pipe(kept);
   const aiContent = yield* Cloudflare.R2.Bucket("AiContent", {
     forceDestroy: true,
     lifecycleRules: [{ id: "retention", deleteObjectsTransition: { condition: { type: "Age", maxAge: RETENTION_DAYS * 24 * 60 * 60 } } }],
-  });
+  }).pipe(kept);
   // Analytics Engine creates these on the first write and cannot delete them: the name keeps stages apart.
   const events = yield* Cloudflare.AnalyticsEngine.Dataset("Events", {
     dataset: `loglane_events_${suffix}`,
@@ -97,23 +103,24 @@ const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
   const aiSpans = yield* Cloudflare.AnalyticsEngine.Dataset("AiSpans", { dataset: `loglane_ai_spans_${suffix}` });
 
   const token = options.token ?? (yield* runtimeToken(accountId));
-  const { text: session } = yield* Alchemy.Random("Session");
+  const { text: session } = yield* Alchemy.Random("Session").pipe(kept);
   const { text: ownerPassword } = yield* Alchemy.Random("OwnerPassword", { bytes: 12 });
   const ownerEmail = options.ownerEmail ?? "owner@loglane.internal";
   const apiKey = yield* prefixed(Alchemy.Random("ApiKey", { bytes: 24 }), "llk_");
   const ingestToken = yield* prefixed(Alchemy.Random(ID.ingestToken, { bytes: 24 }), INGEST_PREFIX);
 
+  const uploads = yield* UnfinishedUploads("LakeUploads", { accountId, bucketName: lake.bucketName, token }).pipe(kept);
   const catalog = yield* Cloudflare.Basin.Catalog("Catalog", {
-    bucket: lake,
+    bucket: uploads.bucketName,
     token,
     compaction: { state: "enabled" },
     snapshotExpiration: { state: "enabled", maxSnapshotAge: "7d", minSnapshotsToKeep: 1 },
-  });
+  }).pipe(kept);
   const stream = yield* Cloudflare.Basin.Stream("Stream", {
     schema: telemetry as Cloudflare.Pipelines.StreamFieldsSchema,
     http: false,
     workerBinding: { enabled: true },
-  });
+  }).pipe(kept);
   const sink = yield* Cloudflare.Basin.Sink("Sink", {
     type: "basin_catalog",
     catalog,
@@ -122,10 +129,10 @@ const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
     format: { type: "parquet", compression: "zstd" },
     // This cannot change later: Cloudflare does not connect a new sink to a table that already exists.
     rollingPolicy: { intervalSeconds: 10 },
-  });
+  }).pipe(kept);
   yield* Cloudflare.Basin.Pipeline("Pipeline", {
     sql: Output.interpolate`INSERT INTO ${sink.name} SELECT * FROM ${stream.name}`,
-  });
+  }).pipe(kept);
 
   const workspaceObjects = yield* Cloudflare.Worker("WorkspaceObjects", {
     main: repo("apps/durable-object-proxies/workspace/src/index.ts"),
@@ -138,7 +145,7 @@ const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
       LOGLANE_SESSION_SECRET: session,
       WORKER_NAME: "workspace-objects",
     },
-  });
+  }).pipe(kept);
   const userObjects = yield* Cloudflare.Worker("UserObjects", {
     main: repo("apps/durable-object-proxies/user/src/index.ts"),
     compatibility,
@@ -147,7 +154,7 @@ const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
       DurableUser: Cloudflare.DurableObject("DurableUser"),
       WORKER_NAME: "user-objects",
     },
-  });
+  }).pipe(kept);
   const alertObjects = yield* Cloudflare.Worker("AlertObjects", {
     main: repo("apps/durable-object-proxies/alert/src/index.ts"),
     compatibility,
@@ -157,7 +164,7 @@ const declare = Effect.fn("Loglane")(function* (options: Options = {}) {
       ALERTS_QUEUE: alertsQueue,
       WORKER_NAME: "alert-objects",
     },
-  });
+  }).pipe(kept);
   const objects = {
     DurableWorkspace: Cloudflare.DurableObject("DurableWorkspace", {
       scriptName: workspaceObjects.workerName,

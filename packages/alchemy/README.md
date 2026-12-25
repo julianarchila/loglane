@@ -4,13 +4,37 @@ Loglane as [Alchemy](https://alchemy.run) resources. It has two parts, and the r
 
 ## Deploy it
 
-`resources` declares a Loglane in your stack and returns what you may want from it:
+`resources` declares a Loglane in your stack and returns what you may want from it. `providers` goes with Cloudflare's:
 
 ```ts
-const { web, api, ingest, ingestToken } = yield* Loglane.resources({ ownerEmail: "you@example.com" });
+export default Alchemy.Stack(
+  "Loglane",
+  { providers: Layer.mergeAll(Cloudflare.providers(), Loglane.providers()), state: Cloudflare.state() },
+  Effect.gen(function* () {
+    const { web, api, ingest, ingestToken } = yield* Loglane.resources({ ownerEmail: "you@example.com" });
+    return { console: web.url };
+  }),
+);
 ```
 
+Without `Loglane.providers()` it compiles, but the deploy stops with `Provider not found for Loglane.UnfinishedUploads`.
+
 It can go in the stack of an app or in one of its own. Each one uses one of the 20 Basin Pipelines that a Cloudflare account has by default, so with many stages it is better to share.
+
+## Destroy it
+
+What holds data is protected: `alchemy destroy`, or a change that would replace it, stops before it touches anything. For the stages that can go, give Loglane Alchemy's own `RemovalPolicy`:
+
+```ts
+const { stage } = yield* Alchemy.Stack;
+const loglane = Loglane.resources();
+const { web } = yield* stage === "prod" ? loglane : loglane.pipe(RemovalPolicy.destroy());
+```
+
+- Your policy counts for all of Loglane. With `RemovalPolicy.retain()`, `destroy` leaves it running and forgets it.
+- The policy is the one of the last deploy. To destroy a protected Loglane, deploy it with `RemovalPolicy.destroy()` first.
+- `destroy` then deletes all the telemetry, also with traffic coming in.
+- `RemovalPolicy.protect(stage === "prod")` is not enough: with `false` it says nothing, and the other stages stay protected.
 
 ## Send traces to it
 
