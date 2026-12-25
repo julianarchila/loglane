@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "module": "preserve", "target": "esnext", "lib": ["esnext", "dom", "dom.iterable"], "types": ["node"], "allowImportingTsExtensions": true },
-  "include": ["src", "alchemy.run.ts"]
+  "compilerOptions": { "module": "preserve", "target": "esnext", "lib": ["esnext", "dom", "dom.iterable"], "types": ["node", "bun"], "allowImportingTsExtensions": true },
+  "include": ["src", "alchemy.run.ts", "seed.ts"]
 }

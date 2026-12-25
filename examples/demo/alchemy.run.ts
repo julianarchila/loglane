@@ -17,6 +17,13 @@ export default Alchemy.Stack(
       crons: ["* * * * *"],
       env: { CHECKOUT: checkout },
     });
+    yield* Cloudflare.Worker("Traffic", {
+      main: new URL("./src/Traffic.ts", import.meta.url).pathname,
+      compatibility: { date: "2026-11-01" },
+      workersDev: false,
+      crons: ["* * * * *"],
+      env: { LOGLANE: yield* Loglane.Service, LOGLANE_TOKEN: (yield* Loglane.IngestToken).text },
+    });
     const loglane = yield* Loglane.Console;
     return { console: loglane.url, mcp: loglane.mcp, shop: checkout.url.as<string>() };
   }).pipe(Effect.provide(Loglane.layer({ ownerEmail: "demo@example.com" }))),
