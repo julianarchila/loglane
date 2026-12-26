@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "declaration": true, "rewriteRelativeImportExtensions": true, "rootDir": "src", "outDir": "dist/package/dist", "types": ["node"] },
+  "include": ["src/index.ts"]
+}

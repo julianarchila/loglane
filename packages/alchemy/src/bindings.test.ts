@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import * as cli from "../../cli/src/config";
+import { declared } from "./declared.fixture.ts";
+import { ID } from "./ids.ts";
 
 // The installer and this package describe the same deployment. A binding the installer gives a worker, and this package
 // does not, fails here: that is how a change from upstream shows up.
-
-// Left out on purpose: email needs a domain onboarded to Email Service.
-const LEFT_OUT = ["EMAIL"];
 
 const config: cli.LoglaneConfig = {
   accountId: "a",
@@ -17,7 +15,7 @@ const config: cli.LoglaneConfig = {
   kvId: "k",
   streamId: "s",
   retentionDays: 30,
-  retentionContainer: false,
+  retentionContainer: true,
   tokenRateLimitPerMinute: 1,
 };
 
@@ -31,13 +29,22 @@ function bindingNames(value: unknown): string[] {
   });
 }
 
-const source = readFileSync(new URL("./Loglane.ts", import.meta.url), "utf8");
 const web = "ASSETS"; // Alchemy adds it with the static files.
+const WORKERS: Record<string, string> = {
+  "workspace-objects": "WorkspaceObjects",
+  "user-objects": "UserObjects",
+  "alert-objects": "AlertObjects",
+  api: "Api",
+  ingest: ID.ingest,
+  web: "Web",
+};
 
 for (const [app, { generate }] of Object.entries(cli.APPS)) {
-  test(`${app} has every binding of the installer's`, () => {
-    const names = bindingNames(generate(config)).filter((name) => name !== web && !LEFT_OUT.includes(name));
+  test(`${app} has every binding of the installer's`, async () => {
+    const names = bindingNames(generate(config)).filter((name) => name !== web);
+    const { bindings } = await declared({ domain: "example.com", emailFrom: "loglane@example.com" });
+    const ours = bindings(WORKERS[app] ?? app);
     expect(names.length).toBeGreaterThan(0);
-    expect(names.filter((name) => !new RegExp(`\\b${name}\\b`).test(source))).toEqual([]);
+    expect(names.filter((name) => !ours.includes(name))).toEqual([]);
   });
 }

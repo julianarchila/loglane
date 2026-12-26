@@ -144,6 +144,16 @@
         "wrangler": "4.157.0",
       },
     },
+    "examples/compose": {
+      "name": "@loglane/example-compose",
+      "version": "0.0.0",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@loglane/alchemy": "workspace:*",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.2",
+      },
+    },
     "examples/demo": {
       "name": "@loglane/example-demo",
       "version": "0.0.0",
@@ -158,12 +168,19 @@
       "name": "@loglane/alchemy",
       "version": "0.1.0",
       "dependencies": {
-        "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@distilled.cloud/aws": "1.0.0-rc.23",
+      },
+      "devDependencies": {
+        "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@effect/platform-bun": "4.2.1",
         "@effect/platform-node": "4.2.2",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.2",
+      },
+      "peerDependencies": {
+        "@alchemy.run/cloudflare": "^2.0.0-beta.88",
+        "alchemy": "^2.0.0-beta.88",
+        "effect": "^4.2.0",
       },
     },
     "packages/basin-sql": {
@@ -867,6 +884,8 @@
     "@loglane/durable-users": ["@loglane/durable-users@workspace:packages/durable-users"],
 
     "@loglane/durable-workspaces": ["@loglane/durable-workspaces@workspace:packages/durable-workspaces"],
+
+    "@loglane/example-compose": ["@loglane/example-compose@workspace:examples/compose"],
 
     "@loglane/example-demo": ["@loglane/example-demo@workspace:examples/demo"],
 

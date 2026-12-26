@@ -1,0 +1,16 @@
+{
+  "name": "@loglane/example-compose",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "bun build src/page/index.html --outdir dist --minify && alchemy deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@loglane/alchemy": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.2"
+  }
+}

@@ -6,6 +6,7 @@ This is a fork of [Loglane](https://github.com/coreplanelabs/loglane) that adds 
 | ----------------------- | ------------------------------------------------------------------------------- |
 | `packages/alchemy`      | `@loglane/alchemy`: deploys Loglane as Alchemy resources, and the Effect layers |
 | `examples/demo`         | Two Workers with traffic, and the Loglane that observes them                    |
+| `examples/compose`      | Telemetry from a page, Cloudflare's own exports, and Access                     |
 | `apps/api/src/setup.ts` | Creates the workspace, its owner and its keys on a deploy made as code          |
 
 ## Keep updates from upstream easy
@@ -22,7 +23,9 @@ git fetch upstream main && git merge upstream/main
 bun install && bun run typecheck && bun run test
 ```
 
-When upstream adds a binding, a test in `packages/alchemy` fails until `src/Loglane.ts` has it.
+When upstream adds a binding, a test in `packages/alchemy` fails until `src/Loglane.ts` has it. When it changes the schema of the telemetry, `src/upgrade.test.ts` fails: do not update that test, read why at its top.
+
+`bun run pack` in `packages/alchemy` makes the package that other projects install. What it takes from the rest of the repository is listed in `src/assets.ts`.
 
 ## Before building something
 
@@ -47,3 +50,6 @@ cd examples/demo && bunx alchemy deploy --profile default --stage <stage> --yes
 - A Worker cannot call another one of the account through `workers.dev` (error 1042). Use a service binding.
 - Right after a deploy the previous version of a Worker can still answer.
 - A resource declared with the same id inside and outside a namespace is two resources.
+- An Effect layer is built once and shared, also by Alchemy between the Worker and its Durable Objects. A layer that must be ours, such as an HTTP client with its own `fetch`, goes in `Layer.fresh`.
+- A Durable Object class that is exported needs its binding forever: without it, Cloudflare refuses that deploy and all the next ones.
+- Cloudflare applies a new cron some minutes after the deploy.

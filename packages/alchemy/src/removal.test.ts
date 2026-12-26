@@ -29,7 +29,7 @@ async function policies(loglane: Effect.Effect<unknown, unknown, unknown>) {
 }
 
 test("what holds data is protected by default", async () => {
-  const kept = (await policies(resources())).filter(([, policy]) => policy === "protect").map(([id]) => id);
+  const kept = (await policies(resources({ ownerEmail: "owner@example.com" }))).filter(([, policy]) => policy === "protect").map(([id]) => id);
   expect(kept.sort()).toEqual([
     "AiContent",
     "AlertObjects",
@@ -44,13 +44,14 @@ test("what holds data is protected by default", async () => {
     "Snapshots",
     "SourceMaps",
     "Stream",
+    "Token",
     "UserObjects",
     "WorkspaceObjects",
   ]);
 });
 
 test("the app's removal policy counts for everything", async () => {
-  const declared = await policies(resources().pipe(RemovalPolicy.destroy()));
+  const declared = await policies(resources({ ownerEmail: "owner@example.com" }).pipe(RemovalPolicy.destroy()));
   expect(declared.length).toBeGreaterThan(15);
   expect(declared.filter(([, policy]) => policy !== "destroy")).toEqual([]);
 });

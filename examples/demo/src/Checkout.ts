@@ -14,7 +14,7 @@ export default class Checkout extends Cloudflare.Worker<Checkout>()(
     const payments = yield* Loglane.httpClient(Payments);
 
     const charge = Effect.fn("order.charge")(function* (mode: string) {
-      const response = yield* payments.post("http://payments/charges", { urlParams: { mode } });
+      const response = yield* payments.post("http://payments/charges", { urlParams: { mode }, headers: { "x-card": "4242 4242 4242 4242" } });
       return response.status === 200;
     });
 
