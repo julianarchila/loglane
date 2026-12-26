@@ -27,6 +27,15 @@ When upstream adds a binding, a test in `packages/alchemy` fails until `src/Logl
 
 `bun run pack` in `packages/alchemy` makes the package that other projects install. What it takes from the rest of the repository is listed in `src/assets.ts`.
 
+To release it, raise `version` in its `package.json` and the URL in its README, commit and push, and then, from that commit:
+
+```sh
+bun run --cwd packages/alchemy pack
+gh release create alchemy-v<version> packages/alchemy/dist/loglane-alchemy.tgz -R julianarchila/loglane --target <commit> --title "@loglane/alchemy <version>" --notes "..."
+```
+
+The tags start with `alchemy-v` because `v*` are Loglane's. Never replace the file of a release: the projects that use it have its hash.
+
 ## Before building something
 
 Check that Effect does not have it already (`node_modules/effect/ai-docs` and `src`, in the installed version), then Alchemy. Only then add a dependency or your own code, and write down why.

@@ -15,7 +15,7 @@ import * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import { send, Telemetry, type TelemetryOptions } from "./Telemetry.ts";
 
-type Bind = { bindings: Array<{ service: Output.Output<string> }>; env: { LOGLANE_TOKEN: Output.Output<Redacted.Redacted<string>> } };
+type Bind = { bindings: Array<{ service: Output.Output<string> }>; env: { LOGLANE_TOKEN: Output.Output<Redacted.Redacted<string>> }; devRemote?: Record<string, boolean> };
 
 /** What a deployed Loglane leaves in Alchemy's state. */
 const deployed = (stack: string, stage: string) => ({
@@ -39,6 +39,7 @@ async function run(options?: TelemetryOptions, event: Effect.Effect<unknown> = E
       Effect.provideService(Self("Cloudflare.Worker") as never, host as never),
       Effect.provideService(Cloudflare.WorkerEnvironment, env as never),
       Effect.provideService(RuntimeContext, runtime as never),
+      Effect.provideService(Stack, { name: "Shop", stage: "prod" } as never),
     ) as Effect.Effect<void>,
   );
   const [binding] = bound as [Bind];
@@ -72,7 +73,7 @@ async function run(options?: TelemetryOptions, event: Effect.Effect<unknown> = E
       }
     }).pipe(Effect.scoped),
   );
-  return { bindings, token, requests };
+  return { bindings, token, requests, devRemote: binding.devRemote };
 }
 
 test("binds the ingest Worker, and sends the traces through it", async () => {
@@ -88,6 +89,34 @@ test("sends to the Loglane of another stack, and of another stage", async () => 
   const to = async (options: TelemetryOptions) => (await run(options)).requests[0]?.headers.get("x-loglane-token");
   expect(await to({ from: { stack: "Loglane" } })).toBe("lli_Loglane-prod");
   expect(await to({ from: { stack: "Loglane", stage: "shared" } })).toBe("lli_Loglane-shared");
+});
+
+test("the app chooses its Loglane", async () => {
+  const { requests } = await run({ from: ({ stack, stage }) => ({ stack: "Loglane", stage: stack === "Shop" && stage === "prod" ? "shared" : "other" }) });
+  expect(requests[0]?.headers.get("x-loglane-token")).toBe("lli_Loglane-shared");
+});
+
+test("in local development, another Loglane is the deployed one", async () => {
+  expect((await run({ from: { stack: "Loglane" } })).devRemote).toEqual({ LOGLANE: true });
+  expect((await run()).devRemote).toBeUndefined();
+  expect((await run({ from: { stack: "Shop", stage: "prod" } })).devRemote).toBeUndefined();
+});
+
+test("says the service and the environment in the three signals", async () => {
+  for (const [options, service] of [
+    [{}, "Checkout"],
+    [{ service: "till" }, "till"],
+    [{ service: ({ stack, stage, worker }) => `${stack}-${stage}-${worker}` }, "Shop-prod-Checkout"],
+  ] as Array<[TelemetryOptions, string]>) {
+    const { requests } = await run(options, work);
+    expect(requests).toHaveLength(6);
+    for (const { body } of requests) {
+      // Protobuf writes the length of a text before it.
+      const text = (value: string) => Buffer.concat([Buffer.from([value.length]), Buffer.from(value)]);
+      expect(body.includes(text(service))).toBe(true);
+      expect(body.includes("deployment.environment.name")).toBe(true);
+    }
+  }
 });
 
 test("the app names its dataset", async () => {

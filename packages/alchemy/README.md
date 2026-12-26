@@ -13,13 +13,16 @@ Loglane as [Alchemy](https://alchemy.run) resources, and the telemetry of your E
 
 ## Install it
 
-It is not on npm yet. In this repository, `bun run pack` in `packages/alchemy` leaves `dist/loglane-alchemy.tgz`, with the Workers and the console already built. In your project:
+It is not on npm: each version is a file in the [releases](https://github.com/julianarchila/loglane/releases), with the Workers and the console already built. To change version, install the URL of another one.
 
 ```sh
-bun add ./loglane-alchemy.tgz alchemy@2.0.0-beta.88 @alchemy.run/cloudflare@2.0.0-beta.88 effect@4.2.2 @effect/platform-bun @effect/platform-node
+bun add https://github.com/julianarchila/loglane/releases/download/alchemy-v0.1.0/loglane-alchemy.tgz
+bun add alchemy@2.0.0-beta.88 @alchemy.run/cloudflare@2.0.0-beta.88 effect@4.2.2 @effect/platform-bun @effect/platform-node
 ```
 
 Alchemy 2 is a beta: these are the versions this is tested with, and a newer one may break it.
+
+To try a change of this repository in another project, `bun run pack` in `packages/alchemy` leaves the same file in `dist`.
 
 ## Deploy it
 
@@ -56,11 +59,22 @@ bunx alchemy state read Loglane/prod/Loglane/OwnerPassword --reveal | jq -r .att
 
 The path is `<stack>/<stage>/Loglane/OwnerPassword`. That is the owner's password for good: if you change it in the console, a deploy that changes `ownerEmail` or `domain` puts it back.
 
-### One for each stage, or one for all
+### One for production, and one for everything else
 
-It can go in the stack of an app, and then each stage has its own, or in a stack of its own that every app sends to. Each one takes one of the 20 Basin Pipelines that an account has by default, so with many stages it is better to share.
+What we suggest is a stack only for Loglane, with two stages that all your apps share: `prod`, and `dev` for local development, previews and tests.
 
-To share one, give each app a `dataset`. Its name has only `a-z`, `0-9`, `.`, `_` and `-`, and a workspace makes up to 100 on its own: with a stage for each pull request, send them all to the same one.
+```ts
+const { stage } = yield* Alchemy.Stack;
+const { web } = yield* Loglane.resources({ ownerEmail: "you@example.com", retention: stage === "prod" ? "30 days" : "7 days" });
+```
+
+Each app then [chooses one](#send-telemetry-to-it) by its own stage, and has a dataset in it.
+
+- Production is apart because Loglane groups issues by service and error, whatever their dataset: together, an error of someone's laptop would open again an issue that you resolved in production.
+- A dataset is a label, not a wall: whoever is in the workspace sees all of them, and they are kept for the same days.
+- Its name has only `a-z`, `0-9`, `.`, `_` and `-`, and a workspace makes up to 100 on its own. Use one for each app, not for each pull request.
+
+It can also go in the stack of an app, and then each stage has its own. Each one takes one of the 20 Basin Pipelines that an account has by default.
 
 ### Options
 
@@ -103,7 +117,11 @@ yield* api.bind("GitHub", { env: { GITHUB_CLIENT_ID: id, GITHUB_CLIENT_SECRET: s
 // loglane.ts
 import * as Loglane from "@loglane/alchemy";
 
-export const Telemetry = Loglane.Telemetry({ from: { stack: "Loglane", stage: "prod" } });
+export const Telemetry = Loglane.Telemetry({
+  from: ({ stage }) => ({ stack: "Loglane", stage: stage === "prod" ? "prod" : "dev" }),
+  dataset: "shop",
+  service: ({ worker }) => `shop-${worker}`.toLowerCase(),
+});
 ```
 
 ```ts
@@ -133,12 +151,13 @@ There is no more to it: `yield* Shop` in your stack deploys it. Effect's own spa
 
 An issue shows in seconds. The rest can take about a minute, so an empty console right after a deploy is normal. To check it without the console, `POST <console>/api/v1/telemetry/<workspaceId>/sql` with the API key: `workspaceId` is another thing that `resources` returns, and `<console>/api/openapi.json` has every route.
 
-| Option    | Default                |                                                                                                                                          |
-| --------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `from`    | this stack, this stage | Which Loglane. In this same stack, both can go in the first deploy. Another has to be there already, in the same account and state store |
-| `dataset` | the stage              | Where in it: a name, or `({ stack, stage }) => ...`                                                                                      |
-| `signals` | all                    | Any of `"traces"`, `"logs"` and `"metrics"`                                                                                              |
-| `redact`  |                        | Changes what is sent, for what Loglane must not store                                                                                    |
+| Option    | Default                |                                                                                                                                                                                                                    |
+| --------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from`    | this stack, this stage | Which Loglane: `{ stack, stage }`, or `({ stack, stage }) => ...` from those of the app. In this same stack, both can go in the first deploy. Another has to be there already, in the same account and state store |
+| `dataset` | the stage              | Where in it: a name, or `({ stack, stage }) => ...`                                                                                                                                                                |
+| `service` | the id of the Worker   | Its name in Loglane: a text, or `({ stack, stage, worker }) => ...`. Two apps with a Worker `Api` need it, or their issues mix                                                                                     |
+| `signals` | all                    | Any of `"traces"`, `"logs"` and `"metrics"`                                                                                                                                                                        |
+| `redact`  |                        | Changes what is sent, for what Loglane must not store                                                                                                                                                              |
 
 ```ts
 Loglane.Telemetry({
@@ -147,6 +166,8 @@ Loglane.Telemetry({
   redact: (text, attribute) => (attribute === "email" ? "[email]" : text.replace(/\b\d{16}\b/g, "[card]")),
 });
 ```
+
+The stage of the app is in every event, as `$metadata.environment`, and the stack as `alchemy.stack`: filter by them to see a single preview, or only what is yours.
 
 `redact` gets every text and number that the app wrote: the values of attributes, with the name of the attribute, and also, without one, messages, errors, names and descriptions. Only what a metric measured stays as it is. An object is a single text: with `annotateLogs({ customer: { email } })`, it gets the whole customer, for the attribute `customer`.
 
@@ -159,6 +180,12 @@ What it does not do:
 - It never makes the app fail or wait. If Loglane does not answer, that isolate drops its telemetry for 30 seconds and says so in the console.
 - Nothing is sent from the constructor of a Durable Object, nor from a fiber that goes on after the event that started it.
 - When Cloudflare stops the Worker, for its CPU or memory limit, it sends nothing. [Cloudflare can tell](#what-a-worker-cannot-tell).
+
+### In local development
+
+`alchemy dev` runs your Workers on your machine, and they send to the Loglane that `from` says, which has to be deployed: Loglane itself does not run there, as its storage is only in Cloudflare. Nothing else changes, and `$metadata.environment` is your own stage, such as `dev_ana`.
+
+### Between Workers
 
 To call another Worker in the same trace, `Loglane.httpClient(OtherWorker)` is an Effect `HttpClient` over a service binding.
 
