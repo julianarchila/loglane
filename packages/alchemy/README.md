@@ -250,7 +250,7 @@ observability: { enabled: true, logs: { enabled: true, persist: false, destinati
 
 ## Only for your team
 
-With `domain`, Cloudflare Access can ask who opens the console. The account needs a Zero Trust organization.
+With `domain`, Cloudflare Access can ask who opens the console. The account needs a Zero Trust organization: it is free for up to 50 users, an account has only one, and it cannot be deleted.
 
 ```ts
 // The more specific path wins. These check a key of their own: the deploy, the API, the CLI and the agents.
@@ -268,7 +268,7 @@ yield* Cloudflare.Access.Application("Console", {
 
 - The ingest is at other names (`events.`, `otel.` and `otel-grpc.`), so it stays open.
 - Loglane still asks for its own sign-in after Access.
-- To share dashboards outside the team, add `share`, `snapshot`, `api/public` and `_nuxt` to the paths (not tried).
+- To share dashboards outside the team, add `share`, `snapshot`, `api/public` and `_nuxt` to the paths.
 
 These three are in [examples/compose](../../examples/compose).
 
@@ -320,6 +320,5 @@ const { web } = yield* stage === "prod" ? loglane : loglane.pipe(RemovalPolicy.d
 
 ## Limits
 
-- Cloudflare Access is not tried on a real account yet.
 - Every deploy updates the api and its container, also when nothing changed. It is Alchemy's doing, and does no harm.
 - Alchemy cannot choose where Cloudflare keeps the data, such as only in the EU, for all the places Loglane writes to. If you need that, this is not for you yet.
