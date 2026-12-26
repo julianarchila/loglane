@@ -37,6 +37,11 @@ test("the sink is the one already deployed", async () => {
   });
 });
 
+test("the domain can be taken off", async () => {
+  const { props } = await declared();
+  expect([props("Web").domain, props("LoglaneIngest").domain]).toEqual([null, null]);
+});
+
 test("retention can be turned off, and on again", async () => {
   const { bindings } = await declared({ retention: false });
   expect(bindings("Api")).toContain("LAKE_OPS");

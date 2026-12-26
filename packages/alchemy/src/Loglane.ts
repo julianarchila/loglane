@@ -103,15 +103,18 @@ const retentionDays = (retention: Duration.Input | false = "30 days") => {
   return days;
 };
 
-/** The hosts are the installer's (packages/cli/src/config.ts). */
-const hosts = (domain: string) => ({
-  console: { domain, workersDev: false },
-  ingest: { domain: { name: `events.${domain}`, aliases: [`otel.${domain}`, `otel-grpc.${domain}`] }, workersDev: false },
-});
+/** The hosts are the installer's (packages/cli/src/config.ts). Without a domain it is `null`, which takes off a previous one. */
+const hosts = (domain?: string) =>
+  domain === undefined
+    ? { console: { domain: null }, ingest: { domain: null } }
+    : {
+        console: { domain, workersDev: false },
+        ingest: { domain: { name: `events.${domain}`, aliases: [`otel.${domain}`, `otel-grpc.${domain}`] }, workersDev: false },
+      };
 
 const declare = Effect.fn("Loglane")(function* (options: Options) {
   const { domain, emailFrom, ownerEmail } = options;
-  const at = domain === undefined ? undefined : hosts(domain);
+  const at = hosts(domain);
   const days = retentionDays(options.retention);
   const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
   const stack = yield* Stack;
@@ -220,7 +223,7 @@ const declare = Effect.fn("Loglane")(function* (options: Options) {
   };
 
   const ingest = yield* Cloudflare.Worker(ID.ingest, {
-    ...at?.ingest,
+    ...at.ingest,
     ...assets.worker("apps/ingest"),
     compatibility: assets.compatibility,
     // As much as the installer keeps: the ingest logs every request.
@@ -326,7 +329,7 @@ const declare = Effect.fn("Loglane")(function* (options: Options) {
   });
 
   const web = yield* Cloudflare.Worker("Web", {
-    ...at?.console,
+    ...at.console,
     ...(yield* assets.console),
     compatibility: assets.compatibility,
     observability: { enabled: true },

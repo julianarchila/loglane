@@ -73,6 +73,15 @@ To share one, give each app a `dataset`. Its name has only `a-z`, `0-9`, `.`, `_
 | `ingestLimit` | `100_000`     | Requests a minute, of all the apps together. An event of a Worker makes up to 3, one for each signal. More are lost |
 | `apiToken`    | one is made   | Your own Cloudflare token. Choose it in the first deploy: it cannot change later                                    |
 
+`domain` can be added, or taken off, later. The first time, Cloudflare takes a few minutes to make the certificates: until then the names do not answer.
+
+For `emailFrom`, Alchemy can onboard a subdomain in the same stack. An email in the first minute after that can still fail:
+
+```ts
+const zone = Cloudflare.Zone.Zone.lookup({ name: "example.com" });
+yield* Cloudflare.Email.SendingSubdomain("Mail", { zoneId: zone.zoneId, name: "loglane.example.com" });
+```
+
 `retention` runs every night in a small container that lives for the minutes it needs. Cloudflare's Analytics Engine keeps its own copy, for the charts, for three months, whatever this says.
 
 The token that Alchemy makes writes files only in Loglane's bucket, but Cloudflare gives its other permissions for a whole account: it can read the Analytics Engine and the R2 SQL tables, and write the R2 catalogs. If the account has others of those, consider one just for Loglane.
@@ -311,6 +320,6 @@ const { web } = yield* stage === "prod" ? loglane : loglane.pipe(RemovalPolicy.d
 
 ## Limits
 
-- `domain`, `emailFrom` and Cloudflare Access are not tried on a real zone yet.
+- Cloudflare Access is not tried on a real account yet.
 - Every deploy updates the api and its container, also when nothing changed. It is Alchemy's doing, and does no harm.
 - Alchemy cannot choose where Cloudflare keeps the data, such as only in the EU, for all the places Loglane writes to. If you need that, this is not for you yet.
