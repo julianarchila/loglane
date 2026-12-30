@@ -1,6 +1,6 @@
 {
   "name": "@loglane/alchemy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Deploys Loglane, OpenTelemetry-native observability, with Alchemy, and sends it the telemetry of Effect Workers",
   "license": "MIT",

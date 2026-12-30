@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import { ID, INGEST_PREFIX, NAMESPACE } from "./ids.ts";
 
 /** Where a Loglane is. What is left out is the stack, or the stage, being deployed. */
-export interface From {
+interface From {
   readonly stack?: string;
   readonly stage?: string;
 }

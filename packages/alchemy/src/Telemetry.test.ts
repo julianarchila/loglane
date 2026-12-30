@@ -8,12 +8,16 @@ import { Stage } from "alchemy/Stage";
 import { inMemoryState } from "alchemy/State/InMemoryState";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
+import * as OtlpExporter from "effect/observability/OtlpExporter";
 import * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
-import { send, Telemetry, type TelemetryOptions } from "./Telemetry.ts";
+import { ref } from "./ref.ts";
+import { exporters, logger, send, Telemetry, type TelemetryOptions } from "./Telemetry.ts";
 
 type Bind = { bindings: Array<{ service: Output.Output<string> }>; env: { LOGLANE_TOKEN: Output.Output<Redacted.Redacted<string>> }; devRemote?: Record<string, boolean> };
 
@@ -27,20 +31,20 @@ const state = inMemoryState({
   Loglane: { prod: deployed("Loglane", "prod"), shared: deployed("Loglane", "shared") },
 } as never);
 
-/** Provides `Telemetry` to a pretend Worker of the stack `Shop` in `prod`, as a deploy does, and then runs two events of it. */
-async function run(options?: TelemetryOptions, event: Effect.Effect<unknown> = Effect.void) {
+/** Runs `init` in a pretend Worker of the stack `Shop` in `prod`, as a deploy does, and then puts it to work. */
+async function deploy<A>(init: Effect.Effect<A, unknown, unknown>) {
   const env: Record<string, unknown> = {};
   const bound: Bind[] = [];
   const runtime: { telemetry?: Layer.Layer<never> } = {};
   const host = { LogicalId: "Checkout", bind: (_: string, data: Bind) => Effect.sync(() => void bound.push(data)) };
-  await Effect.runPromise(
-    Effect.void.pipe(
-      Effect.provide(Telemetry(options)),
+  const made = await Effect.runPromise(
+    init.pipe(
       Effect.provideService(Self("Cloudflare.Worker") as never, host as never),
       Effect.provideService(Cloudflare.WorkerEnvironment, env as never),
       Effect.provideService(RuntimeContext, runtime as never),
       Effect.provideService(Stack, { name: "Shop", stage: "prod" } as never),
-    ) as Effect.Effect<void>,
+      Effect.provideService(Stage, "prod"),
+    ) as Effect.Effect<A>,
   );
   const [binding] = bound as [Bind];
   const { bindings, env: variables } = (await Effect.runPromise(
@@ -59,6 +63,12 @@ async function run(options?: TelemetryOptions, event: Effect.Effect<unknown> = E
   };
   // The Worker gets its environment only once it is running.
   Object.assign(env, { LOGLANE: { fetch }, LOGLANE_TOKEN: Redacted.value(token), ALCHEMY_STACK_NAME: "Shop", ALCHEMY_STAGE: "prod" });
+  return { made, runtime, bindings, token, requests, devRemote: binding.devRemote };
+}
+
+/** Provides `Telemetry` to that Worker, and runs two events of it. */
+async function run(options?: TelemetryOptions, event: Effect.Effect<unknown> = Effect.void) {
+  const { runtime, ...deployed } = await deploy(Effect.void.pipe(Effect.provide(Telemetry(options))));
   // Alchemy builds the layer again for each event. In a Durable Object, it does so with the layers of the isolate at
   // hand, which have a client of their own.
   await Effect.runPromise(
@@ -73,7 +83,7 @@ async function run(options?: TelemetryOptions, event: Effect.Effect<unknown> = E
       }
     }).pipe(Effect.scoped),
   );
-  return { bindings, token, requests, devRemote: binding.devRemote };
+  return deployed;
 }
 
 test("binds the ingest Worker, and sends the traces through it", async () => {
@@ -87,26 +97,24 @@ test("binds the ingest Worker, and sends the traces through it", async () => {
 
 test("sends to the Loglane of another stack, and of another stage", async () => {
   const to = async (options: TelemetryOptions) => (await run(options)).requests[0]?.headers.get("x-loglane-token");
-  expect(await to({ from: { stack: "Loglane" } })).toBe("lli_Loglane-prod");
-  expect(await to({ from: { stack: "Loglane", stage: "shared" } })).toBe("lli_Loglane-shared");
+  expect(await to({ from: ref({ stack: "Loglane" }) })).toBe("lli_Loglane-prod");
+  expect(await to({ from: ref({ stack: "Loglane", stage: "shared" }) })).toBe("lli_Loglane-shared");
 });
 
 test("the app chooses its Loglane", async () => {
-  const { requests } = await run({ from: ({ stack, stage }) => ({ stack: "Loglane", stage: stack === "Shop" && stage === "prod" ? "shared" : "other" }) });
+  const { requests } = await run({ from: Effect.flatMap(Stage, (stage) => ref({ stack: "Loglane", stage: stage === "prod" ? "shared" : "other" })) });
   expect(requests[0]?.headers.get("x-loglane-token")).toBe("lli_Loglane-shared");
 });
 
-test("in local development, another Loglane is the deployed one", async () => {
-  expect((await run({ from: { stack: "Loglane" } })).devRemote).toEqual({ LOGLANE: true });
-  expect((await run()).devRemote).toBeUndefined();
-  expect((await run({ from: { stack: "Shop", stage: "prod" } })).devRemote).toBeUndefined();
+test("in local development, Loglane is the deployed one", async () => {
+  expect((await run()).devRemote).toEqual({ LOGLANE: true });
 });
 
 test("says the service and the environment in the three signals", async () => {
   for (const [options, service] of [
     [{}, "Checkout"],
-    [{ service: "till" }, "till"],
-    [{ service: ({ stack, stage, worker }) => `${stack}-${stage}-${worker}` }, "Shop-prod-Checkout"],
+    [{ serviceName: "till" }, "till"],
+    [{ serviceName: ({ stack, stage, worker }) => `${stack}-${stage}-${worker}` }, "Shop-prod-Checkout"],
   ] as Array<[TelemetryOptions, string]>) {
     const { requests } = await run(options, work);
     expect(requests).toHaveLength(6);
@@ -150,6 +158,50 @@ test("each event sends only what it counted", async () => {
 test("a log of several things is a single text", async () => {
   const { requests } = await run({ signals: ["logs"] }, Effect.logError("not charged", { order: 7 }, [1, "two"], new Error("no card")));
   expect(requests[0]?.body.toString()).toContain('not charged {"order":7} 1 two Error: no card');
+});
+
+test("an app with loggers of its own sends its logs too, once", async () => {
+  const written: unknown[] = [];
+  const mine = Logger.make(({ message }) => void written.push(message));
+  const event = Effect.logInfo("order taken");
+  const times = async (layer: Layer.Layer<never>) => {
+    const { requests } = await run({ signals: ["logs"] }, event.pipe(Effect.provide(layer)));
+    return requests.map(({ body }) => body.toString().split("order taken").length - 1);
+  };
+  expect(await times(Logger.layer([mine]))).toEqual([]);
+  expect(await times(Logger.layer([mine, logger]))).toEqual([1, 1]);
+  expect(await times(Logger.layer([mine, logger], { mergeWithExisting: true }))).toEqual([1, 1]);
+  expect(written).toHaveLength(6);
+});
+
+test("the exporters send what goes on after the event that started it", async () => {
+  const { made, bindings, requests } = await deploy(exporters().pipe(Effect.provide(Telemetry({ dataset: "agents" }))));
+  expect(bindings).toHaveLength(1);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const object = yield* Layer.build(made);
+      const { flush } = yield* OtlpExporter.Flusher.pipe(Effect.provideContext(object));
+      const step = (name: string) => Effect.logInfo(name).pipe(Effect.withSpan(name));
+      // An event starts a run and ends: its span is still open, and there is no other event.
+      const run = yield* step("model").pipe(Effect.delay(50), Effect.withSpan("run"), Effect.provideContext(object), Effect.forkChild);
+      yield* step("submit").pipe(Effect.provideContext(object));
+      yield* flush;
+      const sent = () => requests.map(({ body }) => body.toString()).join("");
+      expect(sent()).toContain("submit");
+      expect(sent()).not.toContain("model");
+      yield* Fiber.join(run);
+      yield* flush;
+      expect(sent()).toContain("model");
+      expect(sent()).toContain("run");
+    }).pipe(Effect.scoped),
+  );
+  expect(new Set(requests.map(({ url }) => url))).toEqual(new Set(["http://loglane/otel/v1/traces", "http://loglane/otel/v1/logs"]));
+  expect(requests[0]?.headers.get("x-loglane-dataset")).toBe("agents");
+});
+
+test("the exporters always have the `Flusher` that they say", async () => {
+  const { made } = await deploy(exporters({ signals: [] }).pipe(Effect.provide(Telemetry())));
+  await Effect.runPromise(OtlpExporter.Flusher.pipe(Effect.provide(made)));
 });
 
 test("redacts every text, wherever it is", async () => {

@@ -2,21 +2,22 @@
 
 Loglane as [Alchemy](https://alchemy.run) resources, and the telemetry of your Effect Workers in it. There are few pieces, and what is around them is plain Alchemy.
 
-| Piece                | What it is                                                  |
-| -------------------- | ----------------------------------------------------------- |
-| `resources(...)`     | A whole Loglane, declared in your stack                     |
-| `providers()`        | What Alchemy needs to deploy it, next to Cloudflare's       |
-| `Telemetry(...)`     | A layer that sends the traces, logs and metrics of a Worker |
-| `relay(...)`         | Passes on the telemetry of a page                           |
-| `httpClient(worker)` | Calls another Worker in the same trace                      |
-| `ref(...)`           | The ingest and its token, of a Loglane in another stack     |
+| Piece            | What it is                                                   |
+| ---------------- | ------------------------------------------------------------ |
+| `resources(...)` | A whole Loglane, declared in your stack                      |
+| `providers()`    | What Alchemy needs to deploy it, next to Cloudflare's        |
+| `Telemetry(...)` | A layer that sends the traces, logs and metrics of a Worker  |
+| `exporters(...)` | The same traces and logs, for what outlives an event         |
+| `logger`         | Loglane as one more logger, next to your own                 |
+| `relay(...)`     | Passes on the telemetry of a page                            |
+| `ref(...)`       | A Loglane of this or another stack: its ingest and its token |
 
 ## Install it
 
 It is not on npm: each version is a file in the [releases](https://github.com/julianarchila/loglane/releases), with the Workers and the console already built. To change version, install the URL of another one.
 
 ```sh
-bun add https://github.com/julianarchila/loglane/releases/download/alchemy-v0.1.0/loglane-alchemy.tgz
+bun add https://github.com/julianarchila/loglane/releases/download/alchemy-v0.2.0/loglane-alchemy.tgz
 bun add alchemy@2.0.0-beta.88 @alchemy.run/cloudflare@2.0.0-beta.88 effect@4.2.2 @effect/platform-bun @effect/platform-node
 ```
 
@@ -116,11 +117,13 @@ yield* api.bind("GitHub", { env: { GITHUB_CLIENT_ID: id, GITHUB_CLIENT_SECRET: s
 ```ts
 // loglane.ts
 import * as Loglane from "@loglane/alchemy";
+import { Stage } from "alchemy/Stage";
+import * as Effect from "effect/Effect";
 
 export const Telemetry = Loglane.Telemetry({
-  from: ({ stage }) => ({ stack: "Loglane", stage: stage === "prod" ? "prod" : "dev" }),
+  from: Effect.flatMap(Stage, (stage) => Loglane.ref({ stack: "Loglane", stage: stage === "prod" ? "prod" : "dev" })),
   dataset: "shop",
-  service: ({ worker }) => `shop-${worker}`.toLowerCase(),
+  serviceName: ({ worker }) => `shop-${worker}`.toLowerCase(),
 });
 ```
 
@@ -151,17 +154,17 @@ There is no more to it: `yield* Shop` in your stack deploys it. Effect's own spa
 
 An issue shows in seconds. The rest can take about a minute, so an empty console right after a deploy is normal. To check it without the console, `POST <console>/api/v1/telemetry/<workspaceId>/sql` with the API key: `workspaceId` is another thing that `resources` returns, and `<console>/api/openapi.json` has every route.
 
-| Option    | Default                |                                                                                                                                                                                                                    |
-| --------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `from`    | this stack, this stage | Which Loglane: `{ stack, stage }`, or `({ stack, stage }) => ...` from those of the app. In this same stack, both can go in the first deploy. Another has to be there already, in the same account and state store |
-| `dataset` | the stage              | Where in it: a name, or `({ stack, stage }) => ...`                                                                                                                                                                |
-| `service` | the id of the Worker   | Its name in Loglane: a text, or `({ stack, stage, worker }) => ...`. Two apps with a Worker `Api` need it, or their issues mix                                                                                     |
-| `signals` | all                    | Any of `"traces"`, `"logs"` and `"metrics"`                                                                                                                                                                        |
-| `redact`  |                        | Changes what is sent, for what Loglane must not store                                                                                                                                                              |
+| Option        | Default                |                                                                                                                                                                                                         |
+| ------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`        | this stack, this stage | Which Loglane: `Loglane.ref({ stack, stage })`, or an Effect that chooses it. In this same stack, both can go in the first deploy. Another has to be there already, in the same account and state store |
+| `dataset`     | the stage              | Where in it: a name, or `({ stack, stage }) => ...`                                                                                                                                                     |
+| `serviceName` | the id of the Worker   | Its name in Loglane: a text, or `({ stack, stage, worker }) => ...`. Two apps with a Worker `Api` need it, or their issues mix                                                                          |
+| `signals`     | all                    | Any of `"traces"`, `"logs"` and `"metrics"`                                                                                                                                                             |
+| `redact`      |                        | Changes what is sent, for what Loglane must not store                                                                                                                                                   |
 
 ```ts
 Loglane.Telemetry({
-  from: { stack: "Loglane", stage: "prod" },
+  from: Loglane.ref({ stack: "Loglane", stage: "prod" }),
   dataset: ({ stack, stage }) => `${stack}-${stage}`.toLowerCase(),
   redact: (text, attribute) => (attribute === "email" ? "[email]" : text.replace(/\b\d{16}\b/g, "[card]")),
 });
@@ -178,16 +181,37 @@ It does not change what the Worker writes to its console, which Cloudflare keeps
 What it does not do:
 
 - It never makes the app fail or wait. If Loglane does not answer, that isolate drops its telemetry for 30 seconds and says so in the console.
-- Nothing is sent from the constructor of a Durable Object, nor from a fiber that goes on after the event that started it.
+- It sends nothing from the constructor of a Durable Object, nor from a fiber that goes on after the event that started it: [`exporters` does](#what-outlives-its-event).
+- An attribute is cut at 2,048 characters, and an event at 16 KB. The conversations of an agent are kept apart, with up to 1 MB of text per span.
 - When Cloudflare stops the Worker, for its CPU or memory limit, it sends nothing. [Cloudflare can tell](#what-a-worker-cannot-tell).
+
+### With a logger of your own
+
+An app that sets its loggers replaces the ones there are, Loglane's too. `Loglane.logger` goes next to yours, and sends each log with the event it is from:
+
+```ts
+export const Logs = Logger.layer([Logger.withLeveledConsole(mine), Loglane.logger]);
+```
+
+Provide it to your handlers. Provide it also under the other layers of the Worker, with `Layer.provideMerge(Logs)` at the end, if they keep the context they are built with: the tools of an agent do.
+
+Do not add another exporter of logs, such as `Axiom.Telemetry`, to the same Worker: Alchemy keeps those of only one.
+
+### What outlives its event
+
+`Telemetry` ends with each event. For what goes on after it, such as the run of an agent in a Durable Object, `exporters` gives the same exporters as a plain layer of Effect, which lives as long as what builds it. It takes its options from `Telemetry`, and does not compile without it:
+
+```ts
+const exporters = yield* Loglane.exporters(); // Layer.Layer<OtlpExporter.Flusher>
+```
+
+It sends traces and logs every five seconds while there are any, so it does not keep an idle object awake. If Cloudflare evicts the object, what was not sent yet is lost, and so are the spans still open.
+
+Loglane shows as a conversation the spans with the same `gen_ai.conversation.id`, of the [GenAI conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), also when they are of several traces.
 
 ### In local development
 
 `alchemy dev` runs your Workers on your machine, and they send to the Loglane that `from` says, which has to be deployed: Loglane itself does not run there, as its storage is only in Cloudflare. Nothing else changes, and `$metadata.environment` is your own stage, such as `dev_ana`.
-
-### Between Workers
-
-To call another Worker in the same trace, `Loglane.httpClient(OtherWorker)` is an Effect `HttpClient` over a service binding.
 
 ### From anywhere else
 
@@ -212,7 +236,7 @@ A Worker cannot call the `workers.dev` address of another one of its account: Cl
 
 ## From the browser
 
-`relay` takes what a page sends to its own Worker, and passes it on. The page never has the token.
+`relay` takes what a page sends to its own Worker, and passes it on to the Loglane of its `Telemetry`. The page never has the token.
 
 ```ts
 const isTelemetry = (url: string) => new URL(url, "http://worker").pathname.startsWith("/telemetry/v1/");

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -8,6 +7,7 @@ import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { identity } from "effect/Function";
 import * as Tracer from "effect/Tracer";
 import { type RelayOptions, relay } from "./relay.ts";
+import { Ingest } from "./Telemetry.ts";
 
 const BODY = '{"resourceSpans":[]}';
 
@@ -21,7 +21,7 @@ async function post(path: string, options: RelayOptions = {}, statuses = [200], 
   };
   const env: Record<string, unknown> = {};
   const handler = await Effect.runPromise(
-    relay(options).pipe(Effect.provideService(Cloudflare.WorkerEnvironment, env as never)) as Effect.Effect<
+    relay(options).pipe(Effect.provideService(Ingest, { env: env as never, worker: "Web", dataset: ({ stage }) => stage, serviceName: "web", redact: undefined })) as Effect.Effect<
       Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest>
     >,
   );

@@ -1,23 +1,30 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { Stack } from "alchemy/Stack";
+import type { Stack } from "alchemy/Stack";
+import type { Stage } from "alchemy/Stage";
 import * as AlchemyTelemetry from "alchemy/Telemetry";
+import * as Context from "effect/Context";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpBody from "effect/http/HttpBody";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
+import * as OtlpExporter from "effect/observability/OtlpExporter";
 import * as OtlpLogger from "effect/observability/OtlpLogger";
 import * as OtlpMetrics from "effect/observability/OtlpMetrics";
 import type { AnyValue } from "effect/observability/OtlpResource";
 import * as OtlpSerialization from "effect/observability/OtlpSerialization";
 import * as OtlpTracer from "effect/observability/OtlpTracer";
 import * as Redaction from "./redact.ts";
-import { type From, ref } from "./ref.ts";
+import { ref } from "./ref.ts";
 
 type LogRecord = NonNullable<OtlpLogger.LogsData["resourceLogs"][number]["scopeLogs"][number]["logRecords"]>[number];
 
-/** The app that sends: what it is deployed as. */
-export interface App {
+type Signal = "traces" | "logs" | "metrics";
+
+/** What the app that sends is deployed as. */
+interface App {
   readonly stack: string;
   readonly stage: string;
 }
@@ -26,25 +33,38 @@ export interface App {
 export type Dataset = string | ((app: App) => string);
 
 export interface TelemetryOptions {
-  /** The stack and the stage of the Loglane to send to, or how to get them from the app. Defaults to the app's own. */
-  readonly from?: From | ((app: App) => From);
+  /** The Loglane to send to, such as `Loglane.ref({ stack, stage })`. Defaults to the one of the app's own stack and stage. */
+  readonly from?: Effect.Effect<Effect.Success<ReturnType<typeof ref>>, never, Stack | Stage>;
   /** The Loglane dataset it goes to. Defaults to the stage of the app. */
   readonly dataset?: Dataset;
   /** The name of the service, which also tells its issues apart from those of others. Defaults to the id of the Worker. */
-  readonly service?: string | ((app: App & { readonly worker: string }) => string);
+  readonly serviceName?: string | ((app: App & { readonly worker: string }) => string);
   /** What to send. Leave out `traces` next to `Cloudflare.Telemetry()`: a Worker has a single tracer. Defaults to all. */
-  readonly signals?: ReadonlyArray<AlchemyTelemetry.RelaySignal>;
+  readonly signals?: ReadonlyArray<Signal>;
   /** Changes any text or number before it is sent, for what Loglane must not store. The console's logs stay as they are. */
   readonly redact?: Redaction.Redact;
 }
 
 /** What `Telemetry` binds to a Worker, and what Alchemy does. */
-export interface Bound {
+interface Bound {
   readonly LOGLANE: { readonly fetch: typeof globalThis.fetch };
   readonly LOGLANE_TOKEN: string;
   readonly ALCHEMY_STACK_NAME: string;
   readonly ALCHEMY_STAGE: string;
 }
+
+/** The Loglane that a Worker is bound to, and what `Telemetry` says of all that it sends. `exporters` and `relay` need it. */
+export class Ingest extends Context.Service<
+  Ingest,
+  {
+    /** Empty while the Worker starts. */
+    readonly env: Bound;
+    readonly worker: string;
+    readonly dataset: Dataset;
+    readonly serviceName: NonNullable<TelemetryOptions["serviceName"]>;
+    readonly redact: Redaction.Redact | undefined;
+  }
+>()("@loglane/alchemy/Ingest") {}
 
 /**
  * An HTTP client that sends with `fetch`. It is fresh because layers are shared: in a Durable Object it would otherwise
@@ -85,7 +105,7 @@ export const send = (ingest: () => typeof globalThis.fetch, now = Date.now): typ
 const appOf = (env: Bound): App => ({ stack: env.ALCHEMY_STACK_NAME, stage: env.ALCHEMY_STAGE });
 
 /** Where a signal goes, once there is an event: the environment is empty while the Worker starts. */
-export const destination = (env: Bound, signal: AlchemyTelemetry.RelaySignal, dataset: Dataset = ({ stage }) => stage) => ({
+export const destination = (env: Bound, signal: Signal, dataset: Dataset) => ({
   url: `http://loglane/otel/v1/${signal}`,
   headers: {
     "x-loglane-token": env.LOGLANE_TOKEN,
@@ -113,52 +133,88 @@ const encoding = Layer.effect(
   })),
 ).pipe(Layer.provide(OtlpSerialization.layerProtobuf));
 
+/** What sends the logs of the event, or of the object, that a fiber runs in. */
+const Sender = Context.Reference<Logger.Logger<unknown, unknown> | undefined>("@loglane/alchemy/Sender", { defaultValue: () => undefined });
+
 /**
- * Sends the traces, logs and metrics of the Worker it is provided to. It binds the ingest Worker because Cloudflare does
- * not let a Worker call the `workers.dev` address of another one of the account.
+ * Sends each log with the exporters of whatever is running, and does nothing without them. It is always the same one, so
+ * an app with loggers of its own puts it next to them, and a layer that keeps the loggers it was built with, before any
+ * event, still sends. `Telemetry` and `exporters` add it on their own to the loggers there are.
  */
-export const Telemetry = ({ from, dataset, service = ({ worker }) => worker, signals = ["traces", "logs", "metrics"], redact }: TelemetryOptions = {}) =>
+export const logger: Logger.Logger<unknown, void> = Logger.make((options) => {
+  options.fiber.getRef(Sender)?.log(options);
+});
+
+/** How often to send, and what: it depends on what the exporters live as long as. */
+interface Lifetime {
+  readonly signals: ReadonlyArray<Signal>;
+  readonly exportInterval: Duration.Input;
+}
+
+const exportersOf = ({ env, worker, dataset, serviceName, redact }: Ingest["Service"], { signals, exportInterval }: Lifetime) => {
+  const exporters = Layer.unwrap(
+    Effect.sync(() => {
+      const app = appOf(env);
+      const options = (signal: Signal) => ({
+        ...destination(env, signal, dataset),
+        resource: {
+          serviceName: typeof serviceName === "string" ? serviceName : serviceName({ ...app, worker }),
+          // The environment is a field of its own in Loglane, `$metadata.environment`.
+          attributes: { "alchemy.stack": app.stack, "alchemy.stage": app.stage, "deployment.environment.name": app.stage },
+        },
+        exportInterval,
+        shutdownTimeout: "10 seconds" as const,
+      });
+      const layers = {
+        traces: () => OtlpTracer.layer(options("traces")),
+        logs: () => Layer.merge(Layer.effect(Sender, OtlpLogger.make(options("logs"))), Logger.layer([logger], { mergeWithExisting: true })),
+        // Each event counts from zero and sends what it counted. A total per isolate could not be added up: they
+        // come and go, and nothing tells them apart.
+        metrics: () => OtlpMetrics.layer({ ...options("metrics"), temporality: "delta" }).pipe(Layer.provideMerge(Layer.sync(Metric.MetricRegistry, () => new Map()))),
+      };
+      return Layer.mergeAll(Layer.empty, ...signals.map((signal) => layers[signal]())).pipe(Layer.provideMerge(OtlpExporter.layerFlusher));
+    }),
+  );
+  const encoded = redact ? Redaction.layer(redact).pipe(Layer.provide(encoding)) : encoding;
+  const client = clientOf(send(() => env.LOGLANE.fetch.bind(env.LOGLANE)));
+  return exporters.pipe(Layer.provide([encoded, client]));
+};
+
+/**
+ * Sends the traces, logs and metrics of each event of the Worker it is provided to, when the event ends. It binds the
+ * ingest Worker because Cloudflare does not let a Worker call the `workers.dev` address of another one of the account.
+ */
+export const Telemetry = ({
+  from = ref(),
+  dataset = ({ stage }) => stage,
+  serviceName = ({ worker }) => worker,
+  signals = ["traces", "logs", "metrics"],
+  redact,
+}: TelemetryOptions = {}) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const host = yield* Cloudflare.Worker;
       const env = (yield* Cloudflare.WorkerEnvironment) as unknown as Bound;
-
       if (!globalThis.__ALCHEMY_RUNTIME__) {
-        const { name: stack, stage } = yield* Stack;
-        const target = { stack, stage, ...(typeof from === "function" ? from({ stack, stage }) : from) };
-        const { ingest, ingestToken } = yield* ref(target);
+        const { ingest, ingestToken } = yield* from;
         yield* host.bind("Loglane", {
           bindings: [{ type: "service", name: "LOGLANE", service: ingest.workerName }],
           env: { LOGLANE_TOKEN: ingestToken },
-          // In `alchemy dev` the app is local and another Loglane is not. Without this, Alchemy looks for it here.
-          ...((target.stack !== stack || target.stage !== stage) && { devRemote: { LOGLANE: true } }),
+          // Loglane does not run in `alchemy dev`: the app is local, and sends to a deployed one.
+          devRemote: { LOGLANE: true },
         });
       }
-
-      const exporters = Layer.unwrap(
-        Effect.sync(() => {
-          const app = appOf(env);
-          const serviceName = typeof service === "string" ? service : service({ ...app, worker: host.LogicalId });
-          const options = (signal: AlchemyTelemetry.RelaySignal) => ({
-            ...destination(env, signal, dataset),
-            // The environment is a field of its own in Loglane, `$metadata.environment`.
-            resource: { serviceName, attributes: { "alchemy.stack": app.stack, "alchemy.stage": app.stage, "deployment.environment.name": app.stage } },
-            // Alchemy makes an exporter per event and flushes it at the end: a send halfway through could be lost.
-            exportInterval: "1 hour" as const,
-            shutdownTimeout: "10 seconds" as const,
-          });
-          const layers = {
-            traces: () => OtlpTracer.layer(options("traces")),
-            logs: () => OtlpLogger.layer(options("logs")),
-            // Each event counts from zero and sends what it counted. A total per isolate could not be added up: they
-            // come and go, and nothing tells them apart.
-            metrics: () => OtlpMetrics.layer({ ...options("metrics"), temporality: "delta" }).pipe(Layer.provideMerge(Layer.sync(Metric.MetricRegistry, () => new Map()))),
-          };
-          return Layer.mergeAll(Layer.empty, ...signals.map((signal) => layers[signal]()));
-        }),
-      );
-      const encoded = redact ? Redaction.layer(redact).pipe(Layer.provide(encoding)) : encoding;
-      const client = clientOf(send(() => env.LOGLANE.fetch.bind(env.LOGLANE)));
-      return AlchemyTelemetry.layer(exporters.pipe(Layer.provide([encoded, client])));
+      const ingest = Ingest.of({ env, worker: host.LogicalId, dataset, serviceName, redact });
+      // Alchemy makes these per event and flushes them at the end: a send halfway through could be lost.
+      const perEvent = AlchemyTelemetry.layer(exportersOf(ingest, { signals, exportInterval: "1 hour" }));
+      return Layer.merge(perEvent, Layer.succeed(Ingest, ingest));
     }),
   );
+
+/**
+ * The exporters of `Telemetry` as a plain layer of Effect, for what outlives an event: whoever builds the layer decides
+ * how long they live. They send every few seconds, only when there is something to send, so that they do not keep a
+ * Durable Object awake, and when their `OtlpExporter.Flusher` is told to. Not metrics: those are of each event.
+ */
+export const exporters = ({ signals = ["traces", "logs"] }: { readonly signals?: ReadonlyArray<"traces" | "logs"> } = {}) =>
+  Effect.map(Ingest, (ingest) => exportersOf(ingest, { signals, exportInterval: "5 seconds" }));
