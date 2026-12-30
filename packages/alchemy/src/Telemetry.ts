@@ -3,10 +3,11 @@ import type { Stack } from "alchemy/Stack";
 import type { Stage } from "alchemy/Stage";
 import * as AlchemyTelemetry from "alchemy/Telemetry";
 import * as Context from "effect/Context";
-import type * as Duration from "effect/Duration";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
@@ -117,6 +118,21 @@ export const destination = (env: Bound, signal: Signal, dataset: Dataset) => ({
 const asText = ({ body, ...log }: LogRecord): LogRecord => ({ ...log, body: body?.arrayValue ? { stringValue: textOf(body) } : body });
 const textOf = (value: AnyValue): string => (value.arrayValue ? value.arrayValue.values.map(textOf).join(" ") : String(Object.values(value)[0]));
 
+type OtlpMetric = OtlpMetrics.MetricsData["resourceMetrics"][number]["scopeMetrics"][number]["metrics"][number];
+
+/** The metric with only the points that counted something, if there are any. A gauge says how much there is, also when it is zero. */
+const changed = ({ sum, histogram, ...metric }: OtlpMetric): OtlpMetric[] => {
+  if (sum) {
+    const dataPoints = sum.dataPoints.filter(({ asDouble, asInt }) => Number(asDouble ?? asInt) !== 0);
+    return dataPoints.length ? [{ ...metric, sum: { ...sum, dataPoints } }] : [];
+  }
+  if (histogram) {
+    const dataPoints = histogram.dataPoints.filter(({ count }) => Number(count) !== 0);
+    return dataPoints.length ? [{ ...metric, histogram: { ...histogram, dataPoints } }] : [];
+  }
+  return [metric];
+};
+
 const encoding = Layer.effect(
   OtlpSerialization.OtlpSerialization,
   Effect.map(OtlpSerialization.OtlpSerialization, (to) => ({
@@ -128,8 +144,15 @@ const encoding = Layer.effect(
           scopeLogs: resource.scopeLogs.map((scope) => ({ ...scope, logRecords: scope.logRecords?.map(asText) })),
         })),
       }),
-    // The exporter sends on every event, also when nothing was measured: then it gets no body.
-    metrics: (data) => (data.resourceMetrics.some(({ scopeMetrics }) => scopeMetrics.some(({ metrics }) => metrics.length > 0)) ? to.metrics(data) : HttpBody.empty),
+    // The exporter sends every time, with a zero for what did not change. Each point is an event in Loglane, so those are
+    // left out, and with nothing else there is no body.
+    metrics: (data) => {
+      const resourceMetrics = data.resourceMetrics.map((resource) => ({
+        ...resource,
+        scopeMetrics: resource.scopeMetrics.map((scope) => ({ ...scope, metrics: scope.metrics.flatMap(changed) })),
+      }));
+      return resourceMetrics.some(({ scopeMetrics }) => scopeMetrics.some(({ metrics }) => metrics.length > 0)) ? to.metrics({ resourceMetrics }) : HttpBody.empty;
+    },
   })),
 ).pipe(Layer.provide(OtlpSerialization.layerProtobuf));
 
@@ -145,13 +168,42 @@ export const logger: Logger.Logger<unknown, void> = Logger.make((options) => {
   options.fiber.getRef(Sender)?.log(options);
 });
 
-/** How often to send, and what: it depends on what the exporters live as long as. */
-interface Lifetime {
+/** Sends what was measured since the last time. */
+const SendMetrics = Context.Reference<Effect.Effect<void>>("@loglane/alchemy/SendMetrics", { defaultValue: () => Effect.void });
+
+/**
+ * Metrics go when a trace or a log does, when the `Flusher` is told to, and at the end. The timer of Effect's exporter
+ * never stops, also with nothing to send, and a Durable Object with a timer cannot sleep: so it has none.
+ */
+const metricsOf = (options: Parameters<typeof OtlpMetrics.make>[0]) =>
+  Layer.effect(
+    SendMetrics,
+    Effect.gen(function* () {
+      const alone = yield* Layer.build(Layer.fresh(OtlpExporter.layerFlusher));
+      // A total could not be added up: events, isolates and objects come and go, and nothing tells them apart.
+      yield* OtlpMetrics.make({ ...options, exportInterval: Duration.infinity, temporality: "delta" }).pipe(Effect.provideContext(alone));
+      const { flush } = Context.get(alone, OtlpExporter.Flusher);
+      yield* (yield* OtlpExporter.Flusher).register(flush);
+      return flush;
+    }),
+  ).pipe(Layer.provideMerge(Layer.sync(Metric.MetricRegistry, () => new Map())));
+
+/** The client of the traces and logs. */
+const withMetrics = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* () {
+    const sendMetrics = yield* SendMetrics;
+    return HttpClient.tap(yield* HttpClient.HttpClient, () => sendMetrics);
+  }),
+);
+
+interface Sending {
   readonly signals: ReadonlyArray<Signal>;
-  readonly exportInterval: Duration.Input;
+  /** Whether they send while they live, or only at the end: a send halfway through an event could be lost. */
+  readonly meanwhile: boolean;
 }
 
-const exportersOf = ({ env, worker, dataset, serviceName, redact }: Ingest["Service"], { signals, exportInterval }: Lifetime) => {
+const exportersOf = ({ env, worker, dataset, serviceName, redact }: Ingest["Service"], { signals, meanwhile }: Sending) => {
   const exporters = Layer.unwrap(
     Effect.sync(() => {
       const app = appOf(env);
@@ -162,17 +214,18 @@ const exportersOf = ({ env, worker, dataset, serviceName, redact }: Ingest["Serv
           // The environment is a field of its own in Loglane, `$metadata.environment`.
           attributes: { "alchemy.stack": app.stack, "alchemy.stage": app.stage, "deployment.environment.name": app.stage },
         },
-        exportInterval,
+        exportInterval: meanwhile ? ("5 seconds" as const) : Duration.infinity,
         shutdownTimeout: "10 seconds" as const,
       });
       const layers = {
         traces: () => OtlpTracer.layer(options("traces")),
         logs: () => Layer.merge(Layer.effect(Sender, OtlpLogger.make(options("logs"))), Logger.layer([logger], { mergeWithExisting: true })),
-        // Each event counts from zero and sends what it counted. A total per isolate could not be added up: they
-        // come and go, and nothing tells them apart.
-        metrics: () => OtlpMetrics.layer({ ...options("metrics"), temporality: "delta" }).pipe(Layer.provideMerge(Layer.sync(Metric.MetricRegistry, () => new Map()))),
       };
-      return Layer.mergeAll(Layer.empty, ...signals.map((signal) => layers[signal]())).pipe(Layer.provideMerge(OtlpExporter.layerFlusher));
+      return Layer.mergeAll(Layer.empty, ...signals.flatMap((signal) => (signal === "metrics" ? [] : [layers[signal]()]))).pipe(
+        Layer.provide(meanwhile ? withMetrics : Layer.empty),
+        Layer.provideMerge(signals.includes("metrics") ? metricsOf(options("metrics")) : Layer.empty),
+        Layer.provideMerge(OtlpExporter.layerFlusher),
+      );
     }),
   );
   const encoded = redact ? Redaction.layer(redact).pipe(Layer.provide(encoding)) : encoding;
@@ -205,8 +258,8 @@ export const Telemetry = ({
         });
       }
       const ingest = Ingest.of({ env, worker: host.LogicalId, dataset, serviceName, redact });
-      // Alchemy makes these per event and flushes them at the end: a send halfway through could be lost.
-      const perEvent = AlchemyTelemetry.layer(exportersOf(ingest, { signals, exportInterval: "1 hour" }));
+      // Alchemy makes these per event, and closes them at its end.
+      const perEvent = AlchemyTelemetry.layer(exportersOf(ingest, { signals, meanwhile: false }));
       return Layer.merge(perEvent, Layer.succeed(Ingest, ingest));
     }),
   );
@@ -214,7 +267,8 @@ export const Telemetry = ({
 /**
  * The exporters of `Telemetry` as a plain layer of Effect, for what outlives an event: whoever builds the layer decides
  * how long they live. They send every few seconds, only when there is something to send, so that they do not keep a
- * Durable Object awake, and when their `OtlpExporter.Flusher` is told to. Not metrics: those are of each event.
+ * Durable Object awake, and when their `OtlpExporter.Flusher` is told to. A metric alone does not make them send: it
+ * waits for the next trace or log.
  */
-export const exporters = ({ signals = ["traces", "logs"] }: { readonly signals?: ReadonlyArray<"traces" | "logs"> } = {}) =>
-  Effect.map(Ingest, (ingest) => exportersOf(ingest, { signals, exportInterval: "5 seconds" }));
+export const exporters = ({ signals = ["traces", "logs", "metrics"] }: { readonly signals?: ReadonlyArray<Signal> } = {}) =>
+  Effect.map(Ingest, (ingest) => exportersOf(ingest, { signals, meanwhile: true }));

@@ -199,6 +199,46 @@ test("the exporters send what goes on after the event that started it", async ()
   expect(requests[0]?.headers.get("x-loglane-dataset")).toBe("agents");
 });
 
+test("the exporters send metrics along with a trace, and once", async () => {
+  const { made, requests } = await deploy(exporters().pipe(Effect.provide(Telemetry())));
+  const metrics = () => requests.filter(({ url }) => url.endsWith("/metrics"));
+  const double = (value: number) => Buffer.from(new Float64Array([value]).buffer);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const object = yield* Layer.build(made);
+      const { flush } = yield* OtlpExporter.Flusher.pipe(Effect.provideContext(object));
+      yield* Metric.update(orders, 3).pipe(Effect.withSpan("tool"), Effect.provideContext(object));
+      // Nobody flushes: the timer of the traces does it.
+      yield* Effect.sleep("5500 millis");
+      expect(requests.map(({ url }) => url.replace(/^.*\//, ""))).toEqual(["traces", "metrics"]);
+      expect(metrics()[0]?.body.includes(double(3))).toBe(true);
+      yield* flush;
+      expect(metrics()).toHaveLength(1);
+      yield* Metric.update(orders, 2).pipe(Effect.provideContext(object));
+      yield* flush;
+      expect(metrics()).toHaveLength(2);
+      expect(metrics()[1]?.body.includes(double(2))).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+}, 10_000);
+
+test("the metrics of the exporters leave no timer behind, so that a Durable Object can sleep", async () => {
+  const { made } = await deploy(exporters().pipe(Effect.provide(Telemetry())));
+  const timers = spyOn(globalThis, "setTimeout");
+  try {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const object = yield* Layer.build(made);
+        yield* Metric.update(orders, 1).pipe(Effect.provideContext(object));
+        yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)));
+        expect(timers.mock.calls.filter(([, delay]) => (delay ?? 0) > 0)).toEqual([]);
+      }).pipe(Effect.scoped),
+    );
+  } finally {
+    timers.mockRestore();
+  }
+});
+
 test("the exporters always have the `Flusher` that they say", async () => {
   const { made } = await deploy(exporters({ signals: [] }).pipe(Effect.provide(Telemetry())));
   await Effect.runPromise(OtlpExporter.Flusher.pipe(Effect.provide(made)));

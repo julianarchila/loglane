@@ -7,7 +7,7 @@ Loglane as [Alchemy](https://alchemy.run) resources, and the telemetry of your E
 | `resources(...)` | A whole Loglane, declared in your stack                      |
 | `providers()`    | What Alchemy needs to deploy it, next to Cloudflare's        |
 | `Telemetry(...)` | A layer that sends the traces, logs and metrics of a Worker  |
-| `exporters(...)` | The same traces and logs, for what outlives an event         |
+| `exporters(...)` | The same three, for what outlives an event                   |
 | `logger`         | Loglane as one more logger, next to your own                 |
 | `relay(...)`     | Passes on the telemetry of a page                            |
 | `ref(...)`       | A Loglane of this or another stack: its ingest and its token |
@@ -205,7 +205,7 @@ Do not add another exporter of logs, such as `Axiom.Telemetry`, to the same Work
 const exporters = yield* Loglane.exporters(); // Layer.Layer<OtlpExporter.Flusher>
 ```
 
-It sends traces and logs every five seconds while there are any, so it does not keep an idle object awake. If Cloudflare evicts the object, what was not sent yet is lost, and so are the spans still open.
+It sends traces and logs every five seconds while there are any, and metrics along with them, so it does not keep an idle object awake. If Cloudflare evicts the object, what was not sent yet is lost, and so are the spans still open.
 
 Loglane shows as a conversation the spans with the same `gen_ai.conversation.id`, of the [GenAI conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), also when they are of several traces.
 
