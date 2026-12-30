@@ -36,9 +36,18 @@ gh release create alchemy-v<version> packages/alchemy/dist/loglane-alchemy.tgz -
 
 The tags start with `alchemy-v` because `v*` are Loglane's. Never replace the file of a release: the projects that use it have its hash.
 
-## Before building something
+## What belongs here
 
-Check that Effect does not have it already (`node_modules/effect/ai-docs` and `src`, in the installed version), then Alchemy. Only then add a dependency or your own code, and write down why.
+Loglane is the product: it receives, stores and shows telemetry. This fork packages it for people who already use Alchemy and Effect: one more resource to deploy, one more layer to provide, and no other system to learn. It gives the pieces, and the app decides what to send, when, where, and how to put them together.
+
+Before you build, document or propose something, ask:
+
+1. **Is it ours?** A problem of the app, of a library it uses, or of Alchemy is not solved here, nor explained here as if it were.
+2. **Can Effect or Alchemy do it already?** Look in the installed version (`node_modules/effect/ai-docs` and `src`), then in Alchemy. If so, add nothing: no option, no helper, no recipe.
+3. **Is a piece missing that only we can give?** Expose it as a plain value of Effect, such as a layer or a logger, that composes with the rest. Not as an option for one case.
+4. **Would it make sense without the app that asked for it?** A real app is how we find what is missing. It does not define the product.
+
+A feature has to fit with what is here and with what comes next, not only solve the case at hand. Prefer to remove. When you do add a dependency or your own code, write down why.
 
 ## Deploy
 
