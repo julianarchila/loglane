@@ -79,14 +79,14 @@ It can also go in the stack of an app, and then each stage has its own. Each one
 
 ### Options
 
-| Option        | Default       |                                                                                                                     |
-| ------------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `ownerEmail`  |               | Who signs in first, and invites the others                                                                          |
-| `domain`      | `workers.dev` | Serves the console at this name, and the ingest at `events.`, `otel.` and `otel-grpc.` before it                    |
-| `retention`   | `"30 days"`   | How long to keep the telemetry. Whole days, at least 2; `false` keeps everything                                    |
-| `emailFrom`   | no email      | The sender of sign-in codes, invites and alerts. Its domain has to be onboarded to Cloudflare's Email Service       |
-| `ingestLimit` | `100_000`     | Requests a minute, of all the apps together. An event of a Worker makes up to 3, one for each signal. More are lost |
-| `apiToken`    | one is made   | Your own Cloudflare token. Choose it in the first deploy: it cannot change later                                    |
+| Option        | Default       |                                                                                                                                                       |
+| ------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ownerEmail`  |               | Who signs in first, and invites the others                                                                                                            |
+| `domain`      | `workers.dev` | Serves the console at this name, and the ingest at `events.`, `otel.` and `otel-grpc.` before it                                                      |
+| `retention`   | `"30 days"`   | How long to keep the telemetry. Whole days, at least 2; `false` keeps everything                                                                      |
+| `emailFrom`   | no email      | The sender of sign-in codes, invites and alerts. Its domain has to be onboarded to Cloudflare's Email Service                                         |
+| `ingestLimit` | `100_000`     | Requests a minute, of all the apps together. An event of a Worker makes up to 3, one for each signal, or more past 1,000 spans or logs. More are lost |
+| `apiToken`    | one is made   | Your own Cloudflare token. Choose it in the first deploy: it cannot change later                                                                      |
 
 `domain` can be added, or taken off, later. The first time, Cloudflare takes a few minutes to make the certificates: until then the names do not answer.
 
@@ -195,7 +195,7 @@ export const Logs = Logger.layer([Logger.withLeveledConsole(mine), Loglane.logge
 
 Provide it to your handlers. Provide it also under the other layers of the Worker, with `Layer.provideMerge(Logs)` at the end, if they keep the context they are built with: the tools of an agent do.
 
-Do not add another exporter of logs, such as `Axiom.Telemetry`, to the same Worker: Alchemy keeps those of only one.
+Do not add another exporter of logs or metrics, such as `Axiom.Telemetry`, to the same Worker: only one of them gets those.
 
 ### What outlives its event
 
@@ -205,7 +205,13 @@ Do not add another exporter of logs, such as `Axiom.Telemetry`, to the same Work
 const exporters = yield* Loglane.exporters(); // Layer.Layer<OtlpExporter.Flusher>
 ```
 
-It sends traces and logs every five seconds while there are any, and metrics along with them, so it does not keep an idle object awake. If Cloudflare evicts the object, what was not sent yet is lost, and so are the spans still open.
+It sends traces and logs every five seconds while there are any, so it does not keep an idle object awake. Metrics go only when its `Flusher` is told to, or when the layer's scope closes. So flush at the end of each event of the object, alarms included, and of what goes on after one:
+
+```ts
+yield* OtlpExporter.Flusher.use(({ flush }) => flush);
+```
+
+A counter or a histogram sends what changed since the last time; a gauge and a summary, all they have. If Cloudflare evicts the object, what was not sent yet is lost, and so are the spans still open.
 
 Loglane shows as a conversation the spans with the same `gen_ai.conversation.id`, of the [GenAI conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), also when they are of several traces.
 

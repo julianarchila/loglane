@@ -21,9 +21,9 @@ async function post(path: string, options: RelayOptions = {}, statuses = [200], 
   };
   const env: Record<string, unknown> = {};
   const handler = await Effect.runPromise(
-    relay(options).pipe(Effect.provideService(Ingest, { env: env as never, worker: "Web", dataset: ({ stage }) => stage, serviceName: "web", redact: undefined })) as Effect.Effect<
-      Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest>
-    >,
+    relay(options).pipe(
+      Effect.provideService(Ingest, { env: env as never, worker: "Web", dataset: ({ stage }) => stage, serviceName: "web", signals: [], redact: undefined }),
+    ) as Effect.Effect<Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest>>,
   );
   // The Worker gets its environment only once it is running.
   Object.assign(env, { LOGLANE: { fetch }, LOGLANE_TOKEN: "lli_secret", ALCHEMY_STACK_NAME: "Shop", ALCHEMY_STAGE: "prod" });

@@ -199,28 +199,25 @@ test("the exporters send what goes on after the event that started it", async ()
   expect(requests[0]?.headers.get("x-loglane-dataset")).toBe("agents");
 });
 
-test("the exporters send metrics along with a trace, and once", async () => {
-  const { made, requests } = await deploy(exporters().pipe(Effect.provide(Telemetry())));
-  const metrics = () => requests.filter(({ url }) => url.endsWith("/metrics"));
+test("the exporters send what was measured since the last flush", async () => {
+  const { made, requests } = await deploy(exporters({ signals: ["metrics"] }).pipe(Effect.provide(Telemetry())));
   const double = (value: number) => Buffer.from(new Float64Array([value]).buffer);
   await Effect.runPromise(
     Effect.gen(function* () {
       const object = yield* Layer.build(made);
       const { flush } = yield* OtlpExporter.Flusher.pipe(Effect.provideContext(object));
-      yield* Metric.update(orders, 3).pipe(Effect.withSpan("tool"), Effect.provideContext(object));
-      // Nobody flushes: the timer of the traces does it.
-      yield* Effect.sleep("5500 millis");
-      expect(requests.map(({ url }) => url.replace(/^.*\//, ""))).toEqual(["traces", "metrics"]);
-      expect(metrics()[0]?.body.includes(double(3))).toBe(true);
+      yield* Metric.update(orders, 3).pipe(Effect.provideContext(object));
       yield* flush;
-      expect(metrics()).toHaveLength(1);
+      yield* flush;
       yield* Metric.update(orders, 2).pipe(Effect.provideContext(object));
-      yield* flush;
-      expect(metrics()).toHaveLength(2);
-      expect(metrics()[1]?.body.includes(double(2))).toBe(true);
     }).pipe(Effect.scoped),
   );
-}, 10_000);
+  // The second flush had nothing to send, and the end sends the rest.
+  expect(requests.map(({ body }) => [body.includes(double(3)), body.includes(double(2))])).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+});
 
 test("the metrics of the exporters leave no timer behind, so that a Durable Object can sleep", async () => {
   const { made } = await deploy(exporters().pipe(Effect.provide(Telemetry())));
@@ -237,6 +234,43 @@ test("the metrics of the exporters leave no timer behind, so that a Durable Obje
   } finally {
     timers.mockRestore();
   }
+});
+
+test("the exporters of two apps stay apart, also when one is built inside the other", async () => {
+  const [a, b] = [await deploy(exporters().pipe(Effect.provide(Telemetry()))), await deploy(exporters().pipe(Effect.provide(Telemetry({ from: ref({ stack: "Loglane" }) }))))];
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const outer = yield* Layer.build(a.made);
+      const inner = yield* Layer.build(b.made).pipe(Effect.provideContext(outer));
+      yield* work.pipe(Effect.withSpan("inner"), Effect.provideContext(inner));
+      yield* OtlpExporter.Flusher.use(({ flush }) => flush).pipe(Effect.provideContext(inner));
+      expect(a.requests).toHaveLength(0);
+      expect(new Set(b.requests.map(({ headers }) => headers.get("x-loglane-token")))).toEqual(new Set(["lli_Loglane-prod"]));
+      expect(b.requests).toHaveLength(3);
+    }).pipe(Effect.scoped),
+  );
+});
+
+test("the exporters send a gauge once per flush", async () => {
+  const { made, requests } = await deploy(exporters().pipe(Effect.provide(Telemetry())));
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const object = yield* Layer.build(made);
+      yield* Effect.logInfo("full").pipe(Effect.andThen(Metric.update(Metric.gauge("queued"), 0)), Effect.withSpan("queue"), Effect.provideContext(object));
+      yield* OtlpExporter.Flusher.use(({ flush }) => flush).pipe(Effect.provideContext(object));
+      expect(requests.filter(({ body }) => body.includes("queued"))).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+});
+
+test("the exporters send what `Telemetry` does, unless told otherwise", async () => {
+  const sent = async (options?: Parameters<typeof exporters>[0]) => {
+    const { made, requests } = await deploy(exporters(options).pipe(Effect.provide(Telemetry({ signals: ["traces"] }))));
+    await Effect.runPromise(work.pipe(Effect.withSpan("order"), Effect.provide(made)) as Effect.Effect<unknown>);
+    return requests.map(({ url }) => url.replace(/^.*\//, "")).sort();
+  };
+  expect(await sent()).toEqual(["traces"]);
+  expect(await sent({ signals: ["logs"] })).toEqual(["logs"]);
 });
 
 test("the exporters always have the `Flusher` that they say", async () => {
